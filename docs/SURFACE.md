@@ -412,3 +412,15 @@ firer (only the results are synced), surface-ship MOSS (step 8), result line cou
   Changed the same evening (Raf: the helicopter is a sensor of its own): no cross-fix geometry; every passive dip
   detection adds 0.5 % per dB over the threshold (3-12 % per 8 s sweep) and shrinks the range error, whether the ship
   hears the contact or not (log "~Dipping solution"). Active dips use the game's active solution.
+
+## 29 Nov: ship decoys and CIWS fire (untested)
+- **Surface-ship MOSS** (step 8, Raf: the single-player original): a decoy launched from a ship is no ghost sub; the
+  others get the game's own decoy torpedo copy, audible and on the map when their sonar hears it (the game treats a
+  DECOY torpedo as no threat). Sub decoys stay ghost subs. Check: "launched ship decoy #... shown as a decoy".
+- **CIWS fire visible to the others** (`Missiles.cs` Ciws, G_CIWS 30): the defender's Player_AntiMissileGuns.FireGun
+  sends (gun, aim point) 4 times a second, StopGun a stop; the others show it on the defender's puppet with the AI ship's
+  own gun mounts (Enemy_AntiMissileGuns.FireGun/StopGun: turret, barrels, tracers, sound). Gun numbers wrap if the AI
+  twin has fewer mounts. Check: "...'s CIWS gun N firing" in the firer's log, tracers from the ship in the 3D view.
+- **Found while doing it (read in code):** the puppet's AI CIWS was only disabled, and `OnTriggerEnter` re-enables it
+  when a missile comes in range: in the firer's game it could shoot down or chaff the firer's real missile, a second,
+  unsynced decision. Now blocked for puppets (OnTriggerEnter and FixedUpdate); the defender's game alone decides.

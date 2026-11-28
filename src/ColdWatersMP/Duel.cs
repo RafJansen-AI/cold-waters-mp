@@ -901,6 +901,7 @@ namespace ColdWatersMP
             Rounds.Reset();
             Ghosts.Reset();
             Helos.Reset();
+            Ciws.Reset();
             Tracks.Reset();
             _oppColorLogged = false;
             Ambient.Reset();
@@ -929,6 +930,7 @@ namespace ColdWatersMP
             try { ApplyOpponentColor(); } catch (System.Exception) { }
             try { Ambient.Update(); } catch (System.Exception ex) { Log("~Neutral update failed: " + ex.Message); }
             try { Helos.Update(); } catch (System.Exception ex) { Log("~Helicopter update failed: " + ex.Message); }
+            try { Ciws.Update(); } catch (System.Exception ex) { Log("~CIWS update failed: " + ex.Message); }
             Weapons.Update();
         }
 
@@ -1006,6 +1008,7 @@ namespace ColdWatersMP
             if (Weapons.OnMessage(type, r)) return;
             if (Rounds.OnMessage(type, r)) return;
             if (Missiles.OnMessage(type, r)) return;
+            if (Ciws.OnMessage(type, r)) return;
             if (Dipping.OnMessage(type, r)) return;
             if (Helos.OnMessage(type, r)) return;
             if (EnvSync.OnMessage(type, r)) return;

@@ -214,6 +214,16 @@ namespace ColdWatersMP
             bool decoy = Ghosts.IsDecoy(wd);
             Incoming inc = new Incoming { Firer = firer, Id = id, T = t, Pos0 = pos, Pos1 = pos, Euler1 = eul, T0 = 0, T1 = 0, Local1 = Time.time, Count = 0, SpawnLocal = Time.time, Payload = payload, Decoy = decoy };
             _incoming[key] = inc;
+            if (decoy && Ships.IsPlayerShip(firer.Class))
+            {
+                // A ship's decoy (usn_moss_surf): the game's own torpedo decoy, as in single player, no ghost sub. The
+                // copy keeps its sound and map icon; the game's sonar treats a DECOY as no threat. Hidden until the
+                // sonar's next check shows it, as an unheard torpedo.
+                Duel.Log("~" + (Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " launched ship decoy #" + id + " (" + wd.weaponName + "), shown as a decoy");
+                try { if (t.tacMapTorpedoIcon != null) t.tacMapTorpedoIcon.gameObject.SetActive(false); }
+                catch (System.Exception ex) { Duel.Log("~Torpedo icon hide failed: " + ex.Message); }
+                return;
+            }
             if (decoy)
             {
                 // Never shown as a weapon here: the opponent's decoy becomes a ghost sub.
