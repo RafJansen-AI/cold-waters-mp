@@ -424,3 +424,14 @@ firer (only the results are synced), surface-ship MOSS (step 8), result line cou
 - **Found while doing it (read in code):** the puppet's AI CIWS was only disabled, and `OnTriggerEnter` re-enables it
   when a missile comes in range: in the firer's game it could shoot down or chaff the firer's real missile, a second,
   unsynced decision. Now blocked for puppets (OnTriggerEnter and FixedUpdate); the defender's game alone decides.
+
+## 29 Nov afternoon: decoy loudness, helicopter rearm time
+- **Ship decoys "invisible"** (diagnostic, duel 13:38): the copies exist and the map runs the game's sonar check on them,
+  but every DotMod decoy (MOSS, moss_surf, MG-14, MG-74) has WeaponNoiseValues 100,200, and CheckSingleSonar uses the
+  first value for a DECOY: 135 + (100 - 135) / 3.2 (PassiveCompressionFactor) = 124 on the vessel scale, quieter than a
+  Kilo's self-noise (108 raw = 127). Heard False at 0.6-1.9 kyd (own noise 160) and 4.8-6.3 kyd (own 142). Raf doubts it
+  (ships hear quiet subs close by); sub-launched decoys show as ghost subs, so they are not comparable. Open.
+- **Helicopter rearm time** (`HeloRearm.cs`, Raf): DotMod rearms a landed helicopter in full at once (WaitOnDeck.OnEnter:
+  UnloadAircraft + RearmAircraft). In a duel a helicopter that dropped a weapon keeps what it carries on landing and is
+  rearmed in full after 20 min on deck (game time); leaving the deck earlier cancels, the wait restarts at the next
+  landing. Untested.

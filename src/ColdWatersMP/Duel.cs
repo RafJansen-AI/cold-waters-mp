@@ -902,6 +902,7 @@ namespace ColdWatersMP
             Ghosts.Reset();
             Helos.Reset();
             Ciws.Reset();
+            HeloRearm.Reset();
             Tracks.Reset();
             _oppColorLogged = false;
             Ambient.Reset();
@@ -931,6 +932,7 @@ namespace ColdWatersMP
             try { Ambient.Update(); } catch (System.Exception ex) { Log("~Neutral update failed: " + ex.Message); }
             try { Helos.Update(); } catch (System.Exception ex) { Log("~Helicopter update failed: " + ex.Message); }
             try { Ciws.Update(); } catch (System.Exception ex) { Log("~CIWS update failed: " + ex.Message); }
+            try { HeloRearm.Update(); } catch (System.Exception ex) { Log("~Helicopter rearm update failed: " + ex.Message); }
             Weapons.Update();
         }
 
