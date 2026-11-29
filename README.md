@@ -152,4 +152,5 @@ zlib (see [LICENSE](LICENSE)): free to use and change; changed versions must be 
 
 - [DotMod](https://github.com/DotModGroup/ColdWaters-DotMod) by the DotMod team: this mod is built on top of it.
 - [BepInEx](https://github.com/BepInEx/BepInEx), [HarmonyX](https://github.com/BepInEx/HarmonyX), MonoMod and Mono.Cecil (all MIT).
-- Cold Waters by Killerfish Games. This is an unofficial fan mod.
+- Cold Waters by Killerfish Games. This is an unofficial fan mod, not affiliated with or endorsed by Killerfish Games or the DotMod team.
+- Cold Waters, its logo and lettering are trademarks of Killerfish Games; DotMod belongs to the DotMod team. All logos and trademarks remain the property of their respective owners.
