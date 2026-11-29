@@ -30,16 +30,46 @@ namespace ColdWatersMP
             return t;
         }
 
-        public static string Caption(int engagement)
+        /// <summary>Team letters for the sketch: the red side and the blue side. Meeting: red is the host's team. The others:
+        /// red is the team in formation (Team A, Team B, or "ships" when the surface ships' team is chosen).</summary>
+        public static void Letters(int engagement, int formation, int hostTeam, out string red, out string blue)
+        {
+            if (engagement == 0) { red = hostTeam == 1 ? "B" : "A"; blue = hostTeam == 1 ? "A" : "B"; return; }
+            if (formation == 1) { red = "A"; blue = "B"; }
+            else if (formation == 2) { red = "B"; blue = "A"; }
+            else { red = "ships"; blue = "other"; }
+        }
+
+        public static string Caption(int engagement, int formation, int hostTeam)
+        {
+            string r, b; Letters(engagement, formation, hostTeam, out r, out b);
+            string R = formation == 0 && engagement != 0 ? "The surface ships' team" : "Team " + r;
+            string B = formation == 0 && engagement != 0 ? "the other team" : "team " + b;
+            string Bs = formation == 0 && engagement != 0 ? "the other team" : b;
+            switch (engagement)
+            {
+                case 1: return R + " sails in formation; each vessel of " + B + " waits on its flanks (between Range from and Range to), heading in.";
+                case 2: return R + " sails in formation; " + B + " starts astern of it, in its baffles (between Range from and Range to), on about the same course.";
+                case 3: return R + " sails in formation; " + B + " waits in a line across its course ahead (Range from-Range to ahead, 3 nm apart), patrolling along the line.";
+                default: return R + " (the host's) starts where the mission puts the host; " + B + " starts in the range band off " + r + "'s bow, heading towards it.";
+            }
+        }
+
+        /// <summary>Where the letters go on the sketch (texture pixels, y up): red's spot, blue's spots.</summary>
+        public static void LetterSpots(int engagement, out Vector2 red, out Vector2[] blue)
         {
             switch (engagement)
             {
-                case 1: return "Red sails in formation; each blue vessel waits on its flanks (between Range from and Range to), heading in.";
-                case 2: return "Red sails in formation; blue starts astern of it, in its baffles (between Range from and Range to), on about the same course.";
-                case 3: return "Red sails in formation; blue waits in a line across red's course ahead (Range from-Range to ahead, 3 nm apart), patrolling along the line.";
-                default: return "Red starts where the mission puts the host; blue starts in the range band off red's bow, heading towards it.";
+                case 1: red = new Vector2(128f, 78f); blue = new Vector2[] { new Vector2(48f, 118f), new Vector2(166f, 22f) }; break;
+                case 2: red = new Vector2(136f, 104f); blue = new Vector2[] { new Vector2(168f, 28f) }; break;
+                case 3: red = new Vector2(136f, 34f); blue = new Vector2[] { new Vector2(6f, 112f) }; break;
+                default: red = new Vector2(126f, 22f); blue = new Vector2[] { new Vector2(150f, 118f) }; break;
             }
         }
+
+        public static Color RedColor { get { return Red; } }
+        public static Color BlueColor { get { return Blue; } }
+        public const int Width = W, Height = H;
 
         static void Formation(Texture2D t, float cx, float cy, float course)
         {

@@ -542,12 +542,12 @@ namespace ColdWatersMP
 
         /// <summary>Engagement type (host setting): 0 meeting (the sides start in the range band off each other's bow), 1 ambush.</summary>
         public static int Engagement = 0;
-        /// <summary>Ambush: which side sails in formation. 0 the surface ships (the side made only of ships; if that is not
-        /// clear, the host's side), 1 the host's side, 2 the other side.</summary>
+        /// <summary>Ambush, Pursuit, Barrier: which side sails in formation. 0 the surface ships (the side made only of ships;
+        /// if that is not clear, the host's side), 1 lobby team A, 2 lobby team B (a 1v1 has the host in A, the client in B).</summary>
         public static int AmbushFormation = 0;
         static int _flankStart = 1;
         public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier" };
-        public static readonly string[] AmbushFormationNames = { "Surface ships", "Host's side", "Other side" };
+        public static readonly string[] AmbushFormationNames = { "Surface ships' team", "Team A", "Team B" };
 
         /// <summary>Ambush (Raf, 29 Nov): one side sails in formation round the host's mission spot, all on one random
         /// course; every vessel of the other side starts on its own at a random spot on the formation's flanks (within
@@ -565,7 +565,19 @@ namespace ColdWatersMP
         {
             // which group sails in formation
             int fg = 0; // index into order: 0 = the host's group
-            if (AmbushFormation == 2) fg = 1;
+            if (AmbushFormation == 1 || AmbushFormation == 2)
+            {
+                // the lobby team (A = 0, B = 1) chosen to sail in formation
+                int want = AmbushFormation - 1;
+                bool[] has = { false, false };
+                for (int k = 0; k < pid.Count; k++)
+                {
+                    int team = pid[k] == Session.MyId ? MyTeam : (Opp(pid[k]) != null ? Opp(pid[k]).Team : -1);
+                    if (team == want) has[order.IndexOf(grp[k])] = true;
+                }
+                if (has[0] != has[1]) fg = has[0] ? 0 : 1;
+                else Log("~" + EngagementNames[mode] + ": team " + (want == 0 ? "A" : "B") + " is " + (has[0] ? "on both sides" : "on neither side") + ", the host's side sails in formation");
+            }
             else if (AmbushFormation == 0)
             {
                 bool[] allShips = { true, true };

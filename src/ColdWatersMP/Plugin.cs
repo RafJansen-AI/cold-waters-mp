@@ -32,6 +32,7 @@ namespace ColdWatersMP
         ConfigEntry<bool> _pauseBoth, _allowTC;
         ConfigEntry<bool> _reducedVis;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
+        GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
         readonly List<string> _logLines = new List<string>();
 
@@ -67,7 +68,7 @@ namespace ColdWatersMP
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
-            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: who sails in formation: 0 = the surface ships, 1 = the host's side, 2 = the other side");
+            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: who sails in formation: 0 = the surface ships' team, 1 = team A, 2 = team B");
             LoadMatchSettings();
             _overlayCfg = Config.Bind("Display", "Overlay", 1, "0 = full (testing), 1 = compact one-liner, 2 = off. Ctrl+F9 cycles.");
             Duel.RangeMinNm = _rangeMin.Value; Duel.RangeMaxNm = _rangeMax.Value;
@@ -354,8 +355,23 @@ namespace ColdWatersMP
             Texture2D pic = null;
             try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }
             GUILayout.BeginHorizontal();
-            if (pic != null) GUILayout.Label(pic, GUILayout.Width(220), GUILayout.Height(130));
-            GUILayout.Label(EngagementPicture.Caption(Duel.Engagement));
+            if (pic != null)
+            {
+                GUILayout.Label(pic, GUILayout.Width(EngagementPicture.Width), GUILayout.Height(EngagementPicture.Height));
+                if (Event.current.type == EventType.Repaint)
+                {
+                    // team letters on the sketch, as in the lobby (Team A / Team B)
+                    Rect pr = GUILayoutUtility.GetLastRect();
+                    string rl, bl; EngagementPicture.Letters(Duel.Engagement, Duel.AmbushFormation, Duel.MyTeam, out rl, out bl);
+                    Vector2 rs; Vector2[] bs; EngagementPicture.LetterSpots(Duel.Engagement, out rs, out bs);
+                    if (_letterStyle == null) { _letterStyle = new GUIStyle(GUI.skin.label); _letterStyle.fontStyle = FontStyle.Bold; _letterStyle.fontSize = 15; }
+                    _letterStyle.normal.textColor = EngagementPicture.RedColor;
+                    GUI.Label(new Rect(pr.x + rs.x, pr.y + EngagementPicture.Height - rs.y - 10f, 60f, 22f), rl, _letterStyle);
+                    _letterStyle.normal.textColor = EngagementPicture.BlueColor;
+                    foreach (Vector2 b in bs) GUI.Label(new Rect(pr.x + b.x, pr.y + EngagementPicture.Height - b.y - 10f, 60f, 22f), bl, _letterStyle);
+                }
+            }
+            GUILayout.Label(EngagementPicture.Caption(Duel.Engagement, Duel.AmbushFormation, Duel.MyTeam));
             GUILayout.EndHorizontal();
             if (engBefore != Duel.Engagement * 10 + Duel.AmbushFormation) rangeBefore = -1f; // force a save
             bool metric = AddFields.metricSystem;
