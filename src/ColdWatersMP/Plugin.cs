@@ -35,6 +35,7 @@ namespace ColdWatersMP
         GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
         Vector2 _settingsScroll;
+        const float SettingsWidth = 470f;
         float _settingsContentH;
         readonly List<string> _logLines = new List<string>();
 
@@ -322,8 +323,8 @@ namespace ColdWatersMP
         {
             float max = Mathf.Max(200f, Screen.height - _settingsRect.y - 50f);
             float h = _settingsContentH > 0f ? Mathf.Min(max, _settingsContentH + 6f) : max;
-            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, false, GUILayout.Height(h), GUILayout.Width(_settingsRect.width - 12f));
-            GUILayout.BeginVertical(GUILayout.Width(_settingsRect.width - 40f));
+            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, false, GUILayout.Height(h), GUILayout.Width(SettingsWidth - 12f));
+            GUILayout.BeginVertical(GUILayout.Width(SettingsWidth - 40f));
             SettingsBody();
             GUILayout.EndVertical();
             if (Event.current.type == EventType.Repaint) _settingsContentH = GUILayoutUtility.GetLastRect().height;
@@ -413,7 +414,8 @@ namespace ColdWatersMP
         void OnGUI()
         {
             VesselPicker.OnGUI();
-            if (_showSettings) { _settingsRect.height = 10f; _settingsRect = GUILayout.Window(0xC3A1, _settingsRect, SettingsWindow, "Cold Waters Multiplayer (Ctrl+F6)"); } // height 10: the window fits its content (it only grows otherwise)
+            if (_showSettings) { _settingsRect.height = 10f; _settingsRect.width = SettingsWidth; // fixed: the content is sized from it (it grew every frame otherwise)
+                _settingsRect = GUILayout.Window(0xC3A1, _settingsRect, SettingsWindow, "Cold Waters Multiplayer (Ctrl+F6)"); } // height 10: the window fits its content (it only grows otherwise)
             if (_overlayMode == 2) return;
             if (_overlayMode == 1)
             {
