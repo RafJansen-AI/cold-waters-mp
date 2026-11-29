@@ -350,10 +350,13 @@ namespace ColdWatersMP
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
             Duel.Engagement = Stepper("Engagement", Duel.Engagement, 2, Duel.EngagementNames[Duel.Engagement]);
             if (Duel.Engagement == 1)
-            {
                 Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 3, Duel.AmbushFormationNames[Duel.AmbushFormation]);
-                GUILayout.Label("Ambush: one side sails in formation; each vessel of the other side waits at its own random spot in the ring between the two ranges below.");
-            }
+            Texture2D pic = null;
+            try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }
+            GUILayout.BeginHorizontal();
+            if (pic != null) GUILayout.Label(pic, GUILayout.Width(220), GUILayout.Height(130));
+            GUILayout.Label(EngagementPicture.Caption(Duel.Engagement));
+            GUILayout.EndHorizontal();
             if (engBefore != Duel.Engagement * 10 + Duel.AmbushFormation) rangeBefore = -1f; // force a save
             bool metric = AddFields.metricSystem;
             float perNm = metric ? 1.852f : 2.0254f; string unit = metric ? " km" : " kyd";

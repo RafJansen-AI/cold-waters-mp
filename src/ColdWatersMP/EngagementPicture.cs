@@ -1,0 +1,123 @@
+// Cold Waters MP - a small sketch of each engagement type for the host window (Raf, 29 Nov). C# 5 / .NET 3.5.
+// Drawn once per type into a texture: red = side A (the host's side in Meeting, the formation in Ambush), blue = side B,
+// outlined bands = where B can start, arrows = start course.
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ColdWatersMP
+{
+    public static class EngagementPicture
+    {
+        const int W = 220, H = 130;
+        static readonly Color Red = new Color(0.95f, 0.3f, 0.3f, 1f), Blue = new Color(0.3f, 0.65f, 1f, 1f), Clear = new Color(0f, 0f, 0f, 0f);
+        static readonly Dictionary<int, Texture2D> _cache = new Dictionary<int, Texture2D>();
+
+        public static Texture2D For(int engagement)
+        {
+            Texture2D t;
+            if (_cache.TryGetValue(engagement, out t) && t != null) return t;
+            t = new Texture2D(W, H, TextureFormat.ARGB32, false);
+            t.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[W * H];
+            for (int i = 0; i < px.Length; i++) px[i] = Clear;
+            t.SetPixels(px);
+            if (engagement == 1) Ambush(t); else Meeting(t);
+            t.Apply();
+            _cache[engagement] = t;
+            return t;
+        }
+
+        public static string Caption(int engagement)
+        {
+            return engagement == 1
+                ? "Red sails in formation; each blue vessel waits on its flanks (between Range from and Range to), heading in."
+                : "Red starts where the mission puts the host; blue starts in the range band off red's bow, heading towards it.";
+        }
+
+        // Meeting: A at the bottom heading up; B somewhere in the band 60 deg either side of A's bow, heading down.
+        static void Meeting(Texture2D t)
+        {
+            float ax = W / 2f, ay = 14f;
+            Band(t, ax, ay, 82f, 108f, 30f, 150f, Blue);
+            Arrow(t, ax, ay, 90f, 18f, Red);
+            Arrow(t, ax - 8f, ay + 102f, 270f - 10f, 16f, Blue);
+        }
+
+        // Ambush: A's formation in the middle heading down-left; B on both flanks, heading in.
+        static void Ambush(Texture2D t)
+        {
+            float cx = W / 2f, cy = H / 2f;
+            float course = 225f; // down-left, as in Raf's sketch
+            Band(t, cx, cy, 40f, 60f, course + 90f - 45f, course + 90f + 45f, Blue);
+            Band(t, cx, cy, 40f, 60f, course - 90f - 45f, course - 90f + 45f, Blue);
+            // formation: lead and a wedge behind it
+            Vector2 fwd = Dir(course), right = Dir(course - 90f);
+            Vector2 c = new Vector2(cx, cy) - fwd * 4f;
+            Vector2[] spots = { c, c - fwd * 12f + right * 12f, c - fwd * 12f - right * 12f };
+            foreach (Vector2 s in spots) Arrow(t, s.x, s.y, course, 11f, Red);
+            // one ambusher on each flank, heading in
+            for (int k = -1; k <= 1; k += 2)
+            {
+                float a = course + 90f * k;
+                Vector2 p = new Vector2(cx, cy) + Dir(a) * 36f;
+                Arrow(t, p.x, p.y, a + 180f, 12f, Blue);
+            }
+        }
+
+        static Vector2 Dir(float deg) { float r = deg * Mathf.Deg2Rad; return new Vector2(Mathf.Cos(r), Mathf.Sin(r)); }
+
+        /// <summary>Outline of a ring sector round (cx, cy) between radii r0..r1 and angles a0..a1 (degrees, 0 = right, CCW).</summary>
+        static void Band(Texture2D t, float cx, float cy, float r0, float r1, float a0, float a1, Color col)
+        {
+            Arc(t, cx, cy, r0, a0, a1, col);
+            Arc(t, cx, cy, r1, a0, a1, col);
+            Vector2 c = new Vector2(cx, cy);
+            Vector2 p0 = c + Dir(a0) * r0, p1 = c + Dir(a0) * r1, q0 = c + Dir(a1) * r0, q1 = c + Dir(a1) * r1;
+            Line(t, p0.x, p0.y, p1.x, p1.y, col);
+            Line(t, q0.x, q0.y, q1.x, q1.y, col);
+        }
+
+        static void Arc(Texture2D t, float cx, float cy, float r, float a0, float a1, Color col)
+        {
+            int n = Mathf.Max(8, Mathf.CeilToInt(Mathf.Abs(a1 - a0) * r / 120f));
+            Vector2 c = new Vector2(cx, cy), prev = c + Dir(a0) * r;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector2 p = c + Dir(Mathf.Lerp(a0, a1, i / (float)n)) * r;
+                Line(t, prev.x, prev.y, p.x, p.y, col);
+                prev = p;
+            }
+        }
+
+        /// <summary>An arrow from (x, y) pointing at angle deg, len pixels long.</summary>
+        static void Arrow(Texture2D t, float x, float y, float deg, float len, Color col)
+        {
+            Vector2 tail = new Vector2(x, y) - Dir(deg) * (len / 2f), head = new Vector2(x, y) + Dir(deg) * (len / 2f);
+            Line(t, tail.x, tail.y, head.x, head.y, col);
+            Vector2 b1 = head + Dir(deg + 150f) * (len * 0.45f), b2 = head + Dir(deg - 150f) * (len * 0.45f);
+            Line(t, head.x, head.y, b1.x, b1.y, col);
+            Line(t, head.x, head.y, b2.x, b2.y, col);
+        }
+
+        static void Line(Texture2D t, float x0, float y0, float x1, float y1, Color col)
+        {
+            int n = Mathf.CeilToInt(Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0))) * 2 + 1;
+            for (int i = 0; i <= n; i++)
+            {
+                float f = i / (float)n;
+                Dot(t, Mathf.Lerp(x0, x1, f), Mathf.Lerp(y0, y1, f), col);
+            }
+        }
+
+        static void Dot(Texture2D t, float x, float y, Color col)
+        {
+            int ix = Mathf.RoundToInt(x), iy = Mathf.RoundToInt(y);
+            for (int dx = 0; dx <= 1; dx++)
+                for (int dy = 0; dy <= 1; dy++)
+                {
+                    int px = ix + dx, py = iy + dy;
+                    if (px >= 0 && px < W && py >= 0 && py < H) t.SetPixel(px, py, col);
+                }
+        }
+    }
+}

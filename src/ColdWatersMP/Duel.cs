@@ -545,12 +545,14 @@ namespace ColdWatersMP
         /// <summary>Ambush: which side sails in formation. 0 the surface ships (the side made only of ships; if that is not
         /// clear, the host's side), 1 the host's side, 2 the other side.</summary>
         public static int AmbushFormation = 0;
+        static int _flankStart = 1;
         public static readonly string[] EngagementNames = { "Meeting", "Ambush" };
         public static readonly string[] AmbushFormationNames = { "Surface ships", "Host's side", "Other side" };
 
         /// <summary>Ambush (Raf, 29 Nov): one side sails in formation round the host's mission spot, all on one random
-        /// course; every vessel of the other side starts on its own at a random spot in the ring around the formation
-        /// between the range band's inner and outer distance (deep water preferred, at least 1 nm from its team-mates),
+        /// course; every vessel of the other side starts on its own at a random spot on the formation's flanks (within
+        /// 45 deg of either beam, the two flanks in turn) between the range band's inner and outer distance (deep water
+        /// preferred, at least 1 nm from its team-mates),
         /// heading roughly towards the formation (within 90 deg). Formation: the lead in the middle, the others in a wedge
         /// 0.8 nm back and 0.8 nm out per place.</summary>
         static void AmbushPlace(Vector3 hp, List<int> pid, List<int> grp, List<int> order, List<int> ids, List<Vector3> pos, List<float> hdg)
@@ -591,9 +593,13 @@ namespace ColdWatersMP
                 else
                 {
                     Vector3 best = hp; float bestDepth = -1f;
+                    // the formation's flanks (Raf's drawing, 29 Nov): within 45 deg of either beam, never ahead or astern;
+                    // the ambushers take the two flanks in turn, the first one's side at random
+                    if (hunters.Count == 0) _flankStart = Rnd(0f, 1f) < 0.5f ? 1 : -1;
+                    float beam = course + 90f * ((hunters.Count % 2 == 0) ? _flankStart : -_flankStart);
                     for (int i = 0; i < 40; i++)
                     {
-                        float b = Rnd(0f, 360f);
+                        float b = beam + Rnd(-45f, 45f);
                         // area-uniform in the ring: more spots further out, as the ring is wider there
                         float r = Mathf.Sqrt(Rnd(lo * lo, hi * hi));
                         Vector3 c = hp + Quaternion.Euler(0f, b, 0f) * Vector3.forward * (r * UnitsPerNm);
