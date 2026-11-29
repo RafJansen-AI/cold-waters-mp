@@ -369,8 +369,8 @@ namespace ColdWatersMP
     /// 999.69 (about periscope depth), and ESM hears any sub that high, masts or not; against the AI that hardly matters.
     /// The AI's radar finds the player by their masts (SensorManager.FixedUpdate: hull surfaced 0.6, each raised mast
     /// +0.04, radar mast up +1.5 x radar visibility, times the radar's range; the threshold meter). Same rule here for a
-    /// player's sub: our radar sees it when its hull is surfaced (above submergedat), always when its radar mast is up,
-    /// and with other masts up only inside 0.04 x our radar range per mast; ESM hears it only when its radar mast is up.
+    /// player's sub: DotMod's size factor (SizeFactor) against our radar's range, a new contact with a 50% chance per
+    /// sweep; ESM hears it only when its radar mast is up.
     /// During the game's own radar and ESM sweeps a sub that fails is held just below 999.69 so the game skips it.</summary>
     public static class SubMasts
     {
@@ -382,16 +382,31 @@ namespace ColdWatersMP
 
         static int Count(byte b) { int n = 0; for (int k = 0; k < 8; k++) if ((b & (1 << k)) != 0) n++; return n; }
 
-        public static bool RadarCanSee(Vessel own, Vessel v, Opponent o)
+        /// <summary>DotMod's size factor for the player's sub (SensorManager.FixedUpdate, the threshold meter): 0.6 with the
+        /// hull surfaced, +0.04 per raised mast, +1.5 x its radar's visibility with the radar mast up; times the distance
+        /// to the closest surface ship in km, capped at 1.5. That ship's radar finds it inside radar range x factor (and
+        /// then with a 50% chance per check, Hide). The distance appears on both sides, so in effect this asks whether the
+        /// mast profile is over a threshold set by the radar's range: the line on the sub player's meter.</summary>
+        public static float SizeFactor(Vessel own, Vessel v, Opponent o)
         {
-            if (v.transform.position.y > v.databaseshipdata.submergedat) return true; // hull on the surface
-            if ((o.Masts & 4) != 0) return true;                                       // radar mast up: transmitting
-            int n = Count(o.Masts);
-            if (n == 0 || own == null || own.databaseshipdata == null || own.databaseshipdata.radarID < 0) return false;
-            float range = UIFunctions.globaluifunctions.database.databaseradardata[own.databaseshipdata.radarID].radarRange * 0.04f * n;
-            return Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale < range;
+            float s = 0f;
+            if (v.transform.position.y > v.databaseshipdata.submergedat) s = 0.6f;
+            s += 0.04f * Count(o.Masts);
+            if ((o.Masts & 4) != 0 && v.databaseshipdata.radarID >= 0)
+                s += 1.5f * UIFunctions.globaluifunctions.database.databaseradardata[v.databaseshipdata.radarID].radarVisibility;
+            float yd = Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale;
+            s *= yd * 0.9144f / 1000f;
+            return Mathf.Min(s, 1.5f);
         }
 
+        public static bool RadarCanSee(Vessel own, Vessel v, Opponent o)
+        {
+            if (own == null || own.databaseshipdata == null || own.databaseshipdata.radarID < 0) return false;
+            float s = SizeFactor(own, v, o);
+            if (s <= 0f) return false;
+            float range = UIFunctions.globaluifunctions.database.databaseradardata[own.databaseshipdata.radarID].radarRange * s;
+            return Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale < range;
+        }
         public static bool EsmCanHear(Opponent o) { return (o.Masts & 4) != 0; }
 
         static readonly List<KeyValuePair<Transform, float>> _held = new List<KeyValuePair<Transform, float>>();
@@ -408,7 +423,11 @@ namespace ColdWatersMP
                 if (v == null || !IsPuppetSub(v, out po)) continue;
                 Vector3 p = v.transform.position;
                 if (p.y < 999.69f) continue;
-                if (radar ? RadarCanSee(own, v, o) : EsmCanHear(o)) continue;
+                bool pass = radar ? RadarCanSee(own, v, o) : EsmCanHear(o);
+                // a new radar contact: DotMod's 50% chance per check (a contact already on radar stays while it passes)
+                if (pass && radar && !(v.acoustics != null && v.acoustics.playerHasDetectedWith != null && v.acoustics.playerHasDetectedWith.Length > 2 && v.acoustics.playerHasDetectedWith[2]))
+                    pass = Random.value < 0.5f;
+                if (pass) continue;
                 _held.Add(new KeyValuePair<Transform, float>(v.transform, p.y));
                 p.y = 999.6f; v.transform.position = p;
             }
