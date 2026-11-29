@@ -68,7 +68,7 @@ namespace ColdWatersMP
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
-            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: who sails in formation: 0 = the surface ships' team, 1 = team A, 2 = team B");
+            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: which team sails in formation: 0 = team A, 1 = team B");
             LoadMatchSettings();
             _overlayCfg = Config.Bind("Display", "Overlay", 1, "0 = full (testing), 1 = compact one-liner, 2 = off. Ctrl+F9 cycles.");
             Duel.RangeMinNm = _rangeMin.Value; Duel.RangeMaxNm = _rangeMax.Value;
@@ -188,7 +188,7 @@ namespace ColdWatersMP
             Match.HostPauseBoth = _pauseBoth.Value; Match.HostAllowTC = _allowTC.Value; Match.HostReducedVisibility = _reducedVis.Value;
             Ambient.HostLevel = (Ambient.Level)Mathf.Clamp(_traffic.Value, 0, 4);
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
-            Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 2);
+            Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
         }
 
         void SaveMatchSettings()
@@ -351,7 +351,7 @@ namespace ColdWatersMP
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
             Duel.Engagement = Stepper("Engagement", Duel.Engagement, Duel.EngagementNames.Length, Duel.EngagementNames[Duel.Engagement]);
             if (Duel.Engagement >= 1)
-                Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 3, Duel.AmbushFormationNames[Duel.AmbushFormation]);
+                Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
             Texture2D pic = null;
             try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }
             GUILayout.BeginHorizontal();

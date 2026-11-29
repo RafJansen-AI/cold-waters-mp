@@ -542,12 +542,12 @@ namespace ColdWatersMP
 
         /// <summary>Engagement type (host setting): 0 meeting (the sides start in the range band off each other's bow), 1 ambush.</summary>
         public static int Engagement = 0;
-        /// <summary>Ambush, Pursuit, Barrier: which side sails in formation. 0 the surface ships (the side made only of ships;
-        /// if that is not clear, the host's side), 1 lobby team A, 2 lobby team B (a 1v1 has the host in A, the client in B).</summary>
+        /// <summary>Ambush, Pursuit, Barrier: which lobby team sails in formation: 0 team A, 1 team B (a 1v1 has the host in A,
+        /// the client in B). If that team is on both sides or neither, the host's side does.</summary>
         public static int AmbushFormation = 0;
         static int _flankStart = 1;
         public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier" };
-        public static readonly string[] AmbushFormationNames = { "Surface ships' team", "Team A", "Team B" };
+        public static readonly string[] AmbushFormationNames = { "Team A", "Team B" };
 
         /// <summary>Ambush (Raf, 29 Nov): one side sails in formation round the host's mission spot, all on one random
         /// course; every vessel of the other side starts on its own at a random spot on the formation's flanks (within
@@ -565,10 +565,9 @@ namespace ColdWatersMP
         {
             // which group sails in formation
             int fg = 0; // index into order: 0 = the host's group
-            if (AmbushFormation == 1 || AmbushFormation == 2)
             {
                 // the lobby team (A = 0, B = 1) chosen to sail in formation
-                int want = AmbushFormation - 1;
+                int want = AmbushFormation;
                 bool[] has = { false, false };
                 for (int k = 0; k < pid.Count; k++)
                 {
@@ -577,20 +576,6 @@ namespace ColdWatersMP
                 }
                 if (has[0] != has[1]) fg = has[0] ? 0 : 1;
                 else Log("~" + EngagementNames[mode] + ": team " + (want == 0 ? "A" : "B") + " is " + (has[0] ? "on both sides" : "on neither side") + ", the host's side sails in formation");
-            }
-            else if (AmbushFormation == 0)
-            {
-                bool[] allShips = { true, true };
-                for (int k = 0; k < pid.Count; k++)
-                {
-                    int gi = order.IndexOf(grp[k]);
-                    bool ship;
-                    if (pid[k] == Session.MyId) { Vessel own = OwnVessel(); ship = own != null && own.databaseshipdata != null && Ships.IsPlayerShip(own.databaseshipdata.shipPrefabName); }
-                    else { Opponent o = Opp(pid[k]); ship = o != null && Ships.IsPlayerShip(o.Class); }
-                    if (!ship) allShips[gi] = false;
-                }
-                if (allShips[0] != allShips[1]) fg = allShips[0] ? 0 : 1;
-                else Log("~" + EngagementNames[mode] + ": " + (allShips[0] ? "both sides are ships" : "neither side is all ships") + ", the host's side sails in formation");
             }
             float lo = Mathf.Min(RangeMinNm, RangeMaxNm), hi = Mathf.Max(RangeMinNm, RangeMaxNm);
             float course = Rnd(0f, 360f);

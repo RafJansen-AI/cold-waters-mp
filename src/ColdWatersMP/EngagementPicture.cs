@@ -31,21 +31,17 @@ namespace ColdWatersMP
         }
 
         /// <summary>Team letters for the sketch: the red side and the blue side. Meeting: red is the host's team. The others:
-        /// red is the team in formation (Team A, Team B, or "ships" when the surface ships' team is chosen).</summary>
+        /// red is the team in formation (formation 0 = Team A, 1 = Team B).</summary>
         public static void Letters(int engagement, int formation, int hostTeam, out string red, out string blue)
         {
-            if (engagement == 0) { red = hostTeam == 1 ? "B" : "A"; blue = hostTeam == 1 ? "A" : "B"; return; }
-            if (formation == 1) { red = "A"; blue = "B"; }
-            else if (formation == 2) { red = "B"; blue = "A"; }
-            else { red = "ships"; blue = "other"; }
+            int redTeam = engagement == 0 ? hostTeam : formation;
+            red = redTeam == 1 ? "B" : "A"; blue = redTeam == 1 ? "A" : "B";
         }
 
         public static string Caption(int engagement, int formation, int hostTeam)
         {
             string r, b; Letters(engagement, formation, hostTeam, out r, out b);
-            string R = formation == 0 && engagement != 0 ? "The surface ships' team" : "Team " + r;
-            string B = formation == 0 && engagement != 0 ? "the other team" : "team " + b;
-            string Bs = formation == 0 && engagement != 0 ? "the other team" : b;
+            string R = "Team " + r, B = "team " + b;
             switch (engagement)
             {
                 case 1: return R + " sails in formation; each vessel of " + B + " waits on its flanks (between Range from and Range to), heading in.";

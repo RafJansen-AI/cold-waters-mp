@@ -444,8 +444,8 @@ Host setting **Engagement**: Meeting (as before: the other side starts in the ra
 **Ambush**: one side sails in formation round the host's mission spot on one random course (lead in the middle, the
 others in a wedge 0.8 nm back and 0.8 nm out per place); every vessel of the other side starts on its own at a random
 spot on the formation's flanks (within 45 deg of either beam, the flanks in turn; Raf's sketch) between "Range from" and "Range to" (area-uniform, deep water preferred, at least
-1 nm from its team-mates), heading roughly towards the formation (within 90 deg). **In formation**: the surface ships
-(the side made only of ships; otherwise the host's side), the host's side, or the other side. Needs exactly two sides
+1 nm from its team-mates), heading roughly towards the formation (within 90 deg). **In formation**: Team A or Team B
+(lobby teams; a 1v1 has the host in A; the surface-ships option was dropped, Raf 29 Nov). Needs exactly two sides
 (1v1 or two teams); three or more fall back to Meeting. Placement is the host's alone (sent as today), so clients need
 nothing new. Untested in game (a self-test hung a copy at the menu, my window restore, not this code).
 
