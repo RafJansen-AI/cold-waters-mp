@@ -284,27 +284,78 @@ namespace ColdWatersMP
     /// <summary>Visual detection (Acoustics.playerHasDetectedWith[1]) is set by IsVesselVisibleByPeriscope while the target
     /// is above water within visual range, and cleared only by DownScopeFunction (lowering the periscope). A ship never
     /// lowers it, so a sub that surfaced near a ship stayed a 95% contact after it dived (Raf, 29 Nov: Chengdu vs LA, sonar
-    /// signal -26). In a duel, after each sonar sweep, a contact held by visual is checked again with the game's own test;
-    /// if it is no longer visible the flag is cleared and the game's contact-lost check runs (as ClearDetectionTypes does).</summary>
+    /// signal -26). Radar and ESM have the same problem: SubmarineFunctions runs CheckPlayerRADAR and CycleThroughESM once,
+    /// when the mast reaches the top, and a ship never lowers its masts, so a sub its radar saw on the surface stayed a 95%
+    /// radar contact after diving (Raf, 29 Nov: Type 42 vs Guppy). In a duel, after each sonar sweep, a contact held by
+    /// visual, radar or ESM is checked again with the game's own rule for that sensor (without its rain dice); one that
+    /// fails loses that flag and the game's contact-lost check runs (as ClearDetectionTypes does). Nothing new is detected
+    /// here: that still needs the game's own sweep.</summary>
     [HarmonyPatch(typeof(SensorManager), "SonarCheck")]
     static class Patch_SonarCheck_VisualRecheck
     {
+        /// <summary>The game's radar rule (CheckPlayerRADAR) for one contact, without its rain dice: terrain clear, within
+        /// the own radar's range times the target's radar signature, a sub only above 999.69 (about periscope depth),
+        /// a ship above 999.85, never a whale.</summary>
+        static bool RadarStillSees(SensorManager sm, Vessel own, Vessel v)
+        {
+            DatabaseShipData d = v.databaseshipdata, od = own.databaseshipdata;
+            if (d == null || od == null || od.radarID < 0 || v.isSinking) return false;
+            if (d.shipType == "BIOLOGIC") return false;
+            float y = v.transform.position.y;
+            if (d.shipType == "SUBMARINE" ? y < 999.69f : y < 999.85f) return false;
+            if (!sm.CheckIfSensorClearOfTerrain(v.transform, own.transform)) return false;
+            float sig = d.radarSignature == "MEDIUM" ? 0.6f : d.radarSignature == "SMALL" ? 0.4f : d.radarSignature == "VERY SMALL" ? 0.2f : 1f;
+            float range = UIFunctions.globaluifunctions.database.databaseradardata[od.radarID].radarRange * sig;
+            return Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale < range;
+        }
+
+        /// <summary>The game's ESM rule (CycleThroughESM / CheckESMAtPosition) for one contact, without the rain dice: it has
+        /// a radar, is not sinking, a sub only near the surface (above 999.69), terrain clear, within its radar's range.</summary>
+        static bool EsmStillHears(SensorManager sm, Vessel own, Vessel v)
+        {
+            DatabaseShipData d = v.databaseshipdata;
+            if (d == null || d.radarID < 0 || v.isSinking) return false;
+            if (d.shipType == "SUBMARINE" && v.transform.position.y < 999.69f) return false;
+            if (!sm.CheckIfSensorClearOfTerrain(v.transform, own.transform)) return false;
+            float range = UIFunctions.globaluifunctions.database.databaseradardata[d.radarID].radarRange;
+            return Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale < range;
+        }
+
         static void Postfix(SensorManager __instance)
         {
             if (!Duel.InDuel) return;
             try
             {
                 Vessel[] ev = GameDataManager.enemyvesselsonlevel;
-                if (ev == null) return;
+                Vessel own = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+                if (ev == null || own == null) return;
                 for (int i = 0; i < ev.Length; i++)
                 {
                     Vessel v = ev[i];
                     if (v == null || v.acoustics == null || v.acoustics.playerHasDetectedWith == null || v.acoustics.playerHasDetectedWith.Length < 2) continue;
-                    if (!v.acoustics.playerHasDetectedWith[1]) continue;
-                    v.acoustics.playerHasDetectedWith[1] = false;
-                    if (__instance.IsVesselVisibleByPeriscope(i)) continue; // still in sight: set again
-                    Duel.Log("~Visual contact on slot " + i + " (" + (v.databaseshipdata != null ? v.databaseshipdata.shipPrefabName : "?") + ") no longer in sight");
-                    __instance.CheckIfContactLost(i, "VISUAL", false);
+                    bool[] f = v.acoustics.playerHasDetectedWith;
+                    string name = v.databaseshipdata != null ? v.databaseshipdata.shipPrefabName : "?";
+                    if (f[1])
+                    {
+                        f[1] = false;
+                        if (!__instance.IsVesselVisibleByPeriscope(i))
+                        {
+                            Duel.Log("~Visual contact on slot " + i + " (" + name + ") no longer in sight");
+                            __instance.CheckIfContactLost(i, "VISUAL", false);
+                        }
+                    }
+                    if (f.Length > 2 && f[2] && !RadarStillSees(__instance, own, v))
+                    {
+                        f[2] = false;
+                        Duel.Log("~Radar contact on slot " + i + " (" + name + ") no longer on radar");
+                        __instance.CheckIfContactLost(i, "RADAR", false);
+                    }
+                    if (f.Length > 3 && f[3] && !EsmStillHears(__instance, own, v))
+                    {
+                        f[3] = false;
+                        Duel.Log("~ESM contact on slot " + i + " (" + name + ") no longer transmitting in range");
+                        __instance.CheckIfContactLost(i, "ESM", false);
+                    }
                 }
             }
             catch (System.Exception ex) { Duel.Log("~Visual recheck failed: " + ex.Message); }
