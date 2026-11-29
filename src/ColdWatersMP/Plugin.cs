@@ -34,6 +34,8 @@ namespace ColdWatersMP
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
+        Vector2 _settingsScroll;
+        float _settingsContentH;
         readonly List<string> _logLines = new List<string>();
 
         void Awake()
@@ -314,7 +316,22 @@ namespace ColdWatersMP
             GUILayout.Space(6);
         }
 
+        /// <summary>The window's content scrolls inside a window no taller than the screen (Raf, 29 Nov: with three players
+        /// and the engagement sketch it no longer fitted).</summary>
         void SettingsWindow(int id)
+        {
+            float max = Mathf.Max(200f, Screen.height - _settingsRect.y - 50f);
+            float h = _settingsContentH > 0f ? Mathf.Min(max, _settingsContentH + 6f) : max;
+            _settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, false, GUILayout.Height(h), GUILayout.Width(_settingsRect.width - 12f));
+            GUILayout.BeginVertical(GUILayout.Width(_settingsRect.width - 40f));
+            SettingsBody();
+            GUILayout.EndVertical();
+            if (Event.current.type == EventType.Repaint) _settingsContentH = GUILayoutUtility.GetLastRect().height;
+            GUILayout.EndScrollView();
+            GUI.DragWindow();
+        }
+
+        void SettingsBody()
         {
             ConnectionSection();
             PlayersSection();
@@ -324,7 +341,6 @@ namespace ColdWatersMP
                 GUILayout.Label(Match.HaveHostMatch ? "Host's match: " + Match.LastSummary : "Nothing from the host yet: it arrives when the host starts its mission.");
                 GUILayout.Label("Pick any mission and your sub or ship as usual; the host's map replaces your mission's.");
                 if (Match.HaveHostMatch) GUILayout.Label("Pause: " + (Match.PauseBoth ? "Esc pauses both" : "blocked") + ". Time compression: " + (Match.TimeCompressionAllowed ? "when both ask" : "off") + ". Reduced Visibility: " + (Match.ReducedVisibility ? "on" : "off") + ".");
-                GUI.DragWindow();
                 return;
             }
             GUILayout.Label("Map: the single mission you start (its ships are removed).");
@@ -392,13 +408,12 @@ namespace ColdWatersMP
             if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);
             int after = (int)Match.Conditions * 1000 + Match.Weather * 100 + Match.SeaState * 10 + Match.Layer + Match.Duct * 7 + Match.TimeChoice * 13 + Match.AmbientChoice * 100000;
             if (after != before || rangeBefore != Duel.RangeMinNm * 100f + Duel.RangeMaxNm) SaveMatchSettings();
-            GUI.DragWindow();
         }
 
         void OnGUI()
         {
             VesselPicker.OnGUI();
-            if (_showSettings) _settingsRect = GUILayout.Window(0xC3A1, _settingsRect, SettingsWindow, "Cold Waters Multiplayer (Ctrl+F6)");
+            if (_showSettings) { _settingsRect.height = 10f; _settingsRect = GUILayout.Window(0xC3A1, _settingsRect, SettingsWindow, "Cold Waters Multiplayer (Ctrl+F6)"); } // height 10: the window fits its content (it only grows otherwise)
             if (_overlayMode == 2) return;
             if (_overlayMode == 1)
             {
