@@ -12,14 +12,15 @@ namespace ColdWatersMP
 {
     public static class HeloRearm
     {
-        public const float ReloadMinutes = 20f;
+        public const float ReloadMinutes = 20f, NoticeMinutes = 5f;
+        static readonly Dictionary<DotModPlayerAircraft, float> _notice = new Dictionary<DotModPlayerAircraft, float>(); // next "minutes left" message
 
         static readonly HashSet<DotModPlayerAircraft> _used = new HashSet<DotModPlayerAircraft>();   // dropped a weapon since its last full load
         static readonly Dictionary<DotModPlayerAircraft, float> _due = new Dictionary<DotModPlayerAircraft, float>(); // on deck, full load at this Time.time
         static DotModPlayerAircraft _holding;  // inside WaitOnDeck.OnEnter for a used helicopter: keep its load
         static bool _rearming;                 // our own full rearm
 
-        public static void Reset() { _used.Clear(); _due.Clear(); _holding = null; _rearming = false; }
+        public static void Reset() { _used.Clear(); _due.Clear(); _notice.Clear(); _holding = null; _rearming = false; }
 
         static int Carried(DotModPlayerAircraft a)
         {
@@ -40,6 +41,7 @@ namespace ColdWatersMP
             if (!Duel.InDuel || a == null || !_used.Contains(a)) return;
             _holding = a;
             _due[a] = Time.time + ReloadMinutes * 60f;
+            _notice.Remove(a);
             Duel.Log("Helicopter landed with " + Carried(a) + " weapon(s): full rearm in " + ReloadMinutes.ToString("F0") + " min (game time)");
             Say("Helicopter on deck with " + Carried(a) + " weapon(s) left; rearming takes " + ReloadMinutes.ToString("F0") + " minutes");
         }
@@ -65,7 +67,20 @@ namespace ColdWatersMP
                     Duel.Log("~Helicopter left the deck (" + state + ") before its rearm was done, " + Carried(a) + " weapon(s) aboard");
                     continue;
                 }
-                if (Time.time < kv.Value) continue;
+                if (Time.time < kv.Value)
+                {
+                    // every NoticeMinutes: the time left (Raf, 29 Nov)
+                    float next;
+                    if (!_notice.TryGetValue(a, out next)) next = kv.Value - ReloadMinutes * 60f + NoticeMinutes * 60f;
+                    if (Time.time >= next)
+                    {
+                        int left = Mathf.CeilToInt((kv.Value - Time.time) / 60f);
+                        Say("Helicopter rearming: " + left + " minute" + (left == 1 ? "" : "s") + " left");
+                        next += NoticeMinutes * 60f;
+                    }
+                    _notice[a] = next;
+                    continue;
+                }
                 if (done == null) done = new List<DotModPlayerAircraft>(); done.Add(a);
                 _rearming = true;
                 try { a.UnloadAircraft(); a.RearmAircraft(); _used.Remove(a); }
@@ -74,7 +89,7 @@ namespace ColdWatersMP
                 Duel.Log("Helicopter rearmed: " + Carried(a) + " weapon(s)");
                 Say("Helicopter rearmed and ready (" + Carried(a) + " weapons)");
             }
-            if (done != null) foreach (DotModPlayerAircraft a in done) _due.Remove(a);
+            if (done != null) foreach (DotModPlayerAircraft a in done) { _due.Remove(a); _notice.Remove(a); }
         }
 
         static void Say(string what)
