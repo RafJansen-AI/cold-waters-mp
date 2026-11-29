@@ -435,3 +435,6 @@ firer (only the results are synced), surface-ship MOSS (step 8), result line cou
   UnloadAircraft + RearmAircraft). In a duel a helicopter that dropped a weapon keeps what it carries on landing and is
   rearmed in full after 20 min on deck (game time); leaving the deck earlier cancels, the wait restarts at the next
   landing. Untested.
+- **Idea for a later release (Raf, 29 Nov): player helicopter sonobuoys.** DotMod's data gives some player helicopters
+  sonobuoys (Lynx HAS.3: SSQ-62), but a player helicopter can't drop them (Raf checked in game). Would need a drop
+  command, the buoy's listening (as the AI's sonobuoys) and sync to the other players.
