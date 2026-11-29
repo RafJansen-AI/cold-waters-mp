@@ -131,6 +131,21 @@ namespace ColdWatersMP
             icon.gameObject.SetActive(true);
             icon.gameObject.transform.SetParent(tm.tacmapscroller, false);
             h.tacMapHelicopterIcon = icon;
+            // The icon comes from the torpedo icon pool, and a reused one still has the click handler AddTorpedoToArray
+            // gave it for a torpedo that is gone: a click threw a NullReferenceException (DotMod error screen, Raf 29 Nov).
+            // The game's own AI helicopters get fresh icons at load, so they never hit this. A click now takes the camera
+            // to the helicopter, as on your own helicopter's icon.
+            try
+            {
+                UnityEngine.UI.Button b = icon.GetComponentInChildren<UnityEngine.UI.Button>(true);
+                if (b != null)
+                {
+                    b.onClick.RemoveAllListeners();
+                    Helicopter hh = h; GameObject go = r.Go;
+                    b.onClick.AddListener(() => FocusRemote(hh, go));
+                }
+            }
+            catch (System.Exception ex) { Duel.Log("~Remote helicopter icon click setup failed: " + ex.Message); }
             CombatAI ai = UIFunctions.globaluifunctions.combatai;
             Helicopter[] old = ai.enemyHelicopters ?? new Helicopter[0];
             if (System.Array.IndexOf(old, h) < 0)
@@ -141,6 +156,20 @@ namespace ColdWatersMP
                 ai.enemyHelicopters = n;
             }
             r.Target = true;
+        }
+
+        static void FocusRemote(Helicopter h, GameObject go)
+        {
+            if (go == null || h == null || h.durability <= 0f) return;
+            try
+            {
+                UIFunctions ui = UIFunctions.globaluifunctions;
+                ui.playerfunctions.eventcamera.enabled = false;
+                ui.CloseCombatScreens();
+                ui.skyobjectcenterer.ForceSkyboxPosition(go.transform);
+                if (h.databaseaircraftdata != null) ManualCameraZoom.minDistance = h.databaseaircraftdata.minCameraDistance;
+            }
+            catch (System.Exception ex) { Duel.Log("~Remote helicopter camera failed: " + ex.Message); }
         }
 
         static void Unregister(Remote r)
