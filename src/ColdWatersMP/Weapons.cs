@@ -19,7 +19,7 @@ namespace ColdWatersMP
             public Torpedo T;
             public Vector3 Pos0, Pos1; public Vector3 Euler1; public float T0, T1, Local1; public int Count;
             public float SpawnLocal; public float EndAt = -1f; public bool Homing; public bool Armed;
-            public float LastHoming = -100f; public bool HomingLogged; public bool DroppedPayload; public bool Payload; public bool Decoy;
+            public float LastHoming = -100f; public bool HomingLogged; public bool DroppedPayload; public bool Payload; public bool Decoy; public bool ShipDecoy; public float DiagAt;
             public int IconState = -1, IconChanges; // last logged map icon state (-1 unknown, 0 hidden, 1 shown), changes logged
         }
 
@@ -219,6 +219,7 @@ namespace ColdWatersMP
                 // A ship's decoy (usn_moss_surf): the game's own torpedo decoy, as in single player, no ghost sub. The
                 // copy keeps its sound and map icon; the game's sonar treats a DECOY as no threat. Hidden until the
                 // sonar's next check shows it, as an unheard torpedo.
+                inc.ShipDecoy = true;
                 Duel.Log("~" + (Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " launched ship decoy #" + id + " (" + wd.weaponName + "), shown as a decoy");
                 try { if (t.tacMapTorpedoIcon != null) t.tacMapTorpedoIcon.gameObject.SetActive(false); }
                 catch (System.Exception ex) { Duel.Log("~Torpedo icon hide failed: " + ex.Message); }
@@ -356,6 +357,24 @@ namespace ColdWatersMP
             if (own != null) t.targetTransform = (inc.Homing || Time.time - inc.LastHoming < 2f) ? own.transform : null;
             // Diagnostics: log the first few times the opponent torpedo's map icon shows or hides (it blinks with
             // the sonar's detection checks afterwards).
+            // A ship's decoy shown as a decoy (Raf, 29 Nov: never on his map, even close by): log every 5 s whether our
+            // sonar hears it, by the same check the map uses (TacticalMap.RecordTorpedoPositions).
+            if (inc.ShipDecoy && own != null && Time.time - inc.DiagAt > 5f)
+            {
+                inc.DiagAt = Time.time;
+                try
+                {
+                    SensorManager sm = UIFunctions.globaluifunctions.playerfunctions.sensormanager;
+                    bool heard = sm.CheckSingleSonar(own.gameObject, t.gameObject, own.databaseshipdata.passiveSonarID, own.databaseshipdata.activeSonarID, 0, null, false, null);
+                    float yd = Vector3.Distance(own.transform.position, t.transform.position) * GameDataManager.yardsScale;
+                    int inArray = System.Array.IndexOf(sm.torpedoObjects, t);
+                    Duel.Log("~" + Tag(inc.Firer, inc.Id) + " (ship decoy) at " + yd.ToString("F0") + " yd, depth " + ((1000f - t.transform.position.y) * GameDataManager.unitsToFeet).ToString("F0")
+                        + " ft: heard " + heard + ", icon " + (t.tacMapTorpedoIcon == null ? "none" : t.tacMapTorpedoIcon.gameObject.activeSelf ? "on" : "off")
+                        + ", in list " + (inArray >= 0) + ", noise " + t.databaseweapondata.noiseValues.x.ToString("F0") + ", our noise " + (own.acoustics != null ? own.acoustics.currentNoise.ToString("F0") : "?")
+                        + ", baffles " + sm.CheckIfIsInBaffles(own, t.transform));
+                }
+                catch (System.Exception ex) { Duel.Log("~Ship decoy check failed: " + ex.Message); inc.DiagAt = Time.time + 1e6f; }
+            }
             if (!inc.Decoy && t.tacMapTorpedoIcon != null && inc.IconChanges < 4)
             {
                 int icon = t.tacMapTorpedoIcon.gameObject.activeInHierarchy ? 1 : 0;
