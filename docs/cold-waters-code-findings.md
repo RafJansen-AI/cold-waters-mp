@@ -74,3 +74,35 @@ secondary directional light has intensity 1; just below it about 0.001 (`(983-d)
 
 **Related (same session).** A sunk vessel is not removed: `Vessel.FixedUpdate` sets a sinking vessel inactive and
 moves it 500 units down once it passes y 975. The mod keeps running and the connection holds (tested 29 Nov).
+
+## Torpedo and missile damage (Compartment.OnTriggerEnter, DotMod v0.4c; read 29 Nov 2026)
+
+Hit points (`DamageSystem.DamageInit`): displacement D gives D/20 (D <= 500), D/30+9 (<= 5000), D/50+76 (<= 12000),
+else D/60+116; x0.5 for subs and merchants; AI x0.9; player x difficulty `PlayerHullPoints`; DotMod player surface
+ship x1.35 more (x0.8 above 20000 t and again above 50000 t). Kresta II (7500 t) as a player ship: 226 x 1.35 = about 305.
+
+One hit, in the compartment whose collider the weapon touched:
+1. Damage = warhead / 2 for a torpedo (missile: warhead / 3, against a player surface ship / 2.2 more). Against a
+   submarine / 2. +18 if the weapon is the player's (`whichNavy == 0`; the mod's weapon copies are navy 1, so
+   player-vs-player hits never get it). Added to the hull damage points.
+2. Number of damage rolls = clamp(floor(10 x hull damage fraction after the hit) + Random 1..6 - 5, 0, 10). It uses
+   the total damage so far, not this hit's.
+3. Each roll is 1..10 against weights (flooding, fire, explosion): default (1,2,3); submarine (4,2,0); torpedo
+   against a non-sub (4,4,1) and one free flooding; merchant (2,3,3); missile: 50% one free fire. A roll above the
+   sum does nothing. Supercavitating torpedo: +2 flooding, +2 fire, +3 explosion. Player surface ship: flooding
+   count halved. Then `ApplyFlooding(n)`, `ApplyFire(n)`, `ApplyExplosion(n)` on that one compartment.
+4. If hull damage >= 100%: it sinks, except a DotMod **second chance**: a player surface ship that had under 3%
+   damage before the hit is set to Random(90%, 99%) instead.
+5. Player vessel: `CheckSubsystemsDamage(p)` with p = clamp01(5 x this hit's damage / total hit points). Each
+   subsystem whose primary or secondary position is **this compartment** is knocked out with chance p / 2 (max 50%).
+   DotMod: a player surface ship's REACTOR is spared 20% of those times. Other compartments' systems are not touched
+   by the hit itself (only by fires/flooding later).
+
+The hull readout (`DamageControl.hullStatusReadout`) shows the hull left: (1 - damage fraction) x 100.
+
+Example: Mk48 (DotMod warhead 550) on a fresh player Kresta II: 275 points, about 90% (or second chance 90-99%);
+5-10 rolls of flooding/fire (explosion 10%) in the hit compartment; each system located there 50% knocked out. With
+two systems in that compartment, a 25% chance that neither goes.
+
+Stock 1.15g has no player surface ships. DotMod adds the surface-ship parts (1.35, /2.2, halved flooding, second
+chance, reactor protection, changes in ApplyFire/ApplyExplosion/ApplyFlooding). `GetNumberOfHits` is unchanged.
