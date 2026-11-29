@@ -14,7 +14,8 @@ namespace ColdWatersMP
         public static string ModHash = "";
         public static bool DevKeysOn;
         bool _confirmDisconnect;
-        float _confirmReconnectUntil = -1f; // mid-duel Reconnect / Ctrl+F12 needs a second press within 3 s
+        float _confirmReconnectUntil = -1f;
+        float _ctrlSince = -1f; // when Ctrl went down (realtime), to spot a Ctrl the game thinks is still held // mid-duel Reconnect / Ctrl+F12 needs a second press within 3 s
         public const string PluginVersion = "1.0.0";   // shown to players and compared at connect
         public const string PluginVersionNumber = "1.0.0";    // BepInEx needs a plain version number
 
@@ -150,6 +151,15 @@ namespace ColdWatersMP
         /// second press within 3 s.</summary>
         void RequestReconnect(bool key)
         {
+            // Say what asked for it (1v2, 29 Nov: an unexplained host reconnect mid-match). A Ctrl held for many seconds
+            // is likely "stuck": Unity misses the key release when the window loses focus, and a plain F12 then counts.
+            string src = key ? "Ctrl+F12" : "the Reconnect button";
+            if (key && _ctrlSince >= 0f)
+            {
+                float held = Time.realtimeSinceStartup - _ctrlSince;
+                src += ", Ctrl held for " + held.ToString("F1") + " s" + (held > 10f ? " (possibly stuck)" : "");
+            }
+            Log("Reconnect requested by " + src + (Duel.InDuel ? " during a match" : ""));
             bool live = Duel.InDuel && _session.State == SessionState.Ready;
             if (live && Time.realtimeSinceStartup >= _confirmReconnectUntil)
             {
@@ -171,6 +181,7 @@ namespace ColdWatersMP
             // All mod keys are Ctrl + F-key: the plain F-keys belong to the game (F6 signature, F7 stores, F8 damage,
             // F9 time compression, F10 hide HUD, F11 stop time compression).
             bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if (!ctrl) _ctrlSince = -1f; else if (_ctrlSince < 0f) _ctrlSince = Time.realtimeSinceStartup;
             if (ctrl)
             {
                 if (Input.GetKeyDown(KeyCode.F9)) { _overlayMode = (_overlayMode + 1) % 3; if (!_devKeys.Value && _overlayMode == 0) _overlayMode = 1; _overlayCfg.Value = _overlayMode; }
