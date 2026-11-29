@@ -546,4 +546,40 @@ namespace ColdWatersMP
             int hi = Mathf.FloorToInt(max - 3f), lo = Mathf.CeilToInt(min + 3f);
             __result = "Conn, torpedo room: unable, the towed decoy can only be handled between " + Mathf.Max(0, lo) + " and " + hi + " knots";
         }
+    }
+    /// <summary>The map shows a contact's icon where our solution puts it, but trail dots (recorded only above the map's
+    /// qualityToDrawTails, 85%) and noisemaker icons at true positions. A towed decoy is a noisemaker that stays out all
+    /// match, so when our solution on its ship slipped, the decoy and the old trail still showed where the ship really was
+    /// (Raf, 29 Nov: Collins vs Perry). In a duel, for every other player's vessel: below the tails threshold (or not
+    /// detected) its trail is cleared and its towed decoy's icon hidden; above it both come back as the game draws them.</summary>
+    public static class MapTruth
+    {
+        public static void Update()
+        {
+            SensorManager sm = UIFunctions.globaluifunctions.playerfunctions.sensormanager;
+            TacticalMap tm = sm.tacticalmap;
+            if (tm == null || tm.mapContact == null || sm.solutionQualityOfContacts == null || sm.detectedByPlayer == null) return;
+            foreach (Opponent o in Duel.InGame)
+            {
+                Vessel v = o.Puppet;
+                if (v == null) continue;
+                int i = v.vesselListIndex;
+                if (i < 0 || i >= tm.mapContact.Length || i >= sm.detectedByPlayer.Length) continue;
+                bool truth = sm.detectedByPlayer[i] && sm.solutionQualityOfContacts[i] >= tm.qualityToDrawTails;
+                MapContact mc = tm.mapContact[i];
+                if (!truth && mc != null && mc.positionMarkerQueue != null && mc.positionMarkerQueue.Count > 0)
+                {
+                    bool shown = mc.gameObject.activeSelf;
+                    tm.ClearMapContactTrail(mc, true); // also resets the move count RecordAllPositions relies on
+                    mc.gameObject.SetActive(shown);
+                }
+                DotModTowedDecoy d = v.vesselmovement != null ? v.vesselmovement.towedDecoy : null;
+                if (d == null) continue;
+                Noisemaker nm = Traverse.Create(d).Field("noisemaker").GetValue<Noisemaker>();
+                if (nm == null || nm.tacMapNoisemakerIcon == null) continue;
+                bool want = truth && d.GetDecoyActive();
+                GameObject icon = nm.tacMapNoisemakerIcon.gameObject;
+                if (icon.activeSelf != want) icon.SetActive(want);
+            }
+        }
     }}
