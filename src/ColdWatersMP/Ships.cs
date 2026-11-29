@@ -1,4 +1,4 @@
-// Cold Waters MP - surface ships as player vessels (docs/SURFACE.md). C# 5 / .NET 3.5.
+﻿// Cold Waters MP - surface ships as player vessels (docs/SURFACE.md). C# 5 / .NET 3.5.
 // DotMod's player ships are "_pl" classes typed SUBMARINE with a 40 ft test depth; the game flags them
 // isPlayerSurfaceShip. Each has an AI twin ("_ai", or the plain name) typed as a real ship. In the other players'
 // games a ship is shown as its twin, so their torpedoes, missiles, radar, map and ID book treat it as a ship.
@@ -280,4 +280,33 @@ namespace ColdWatersMP
             catch (System.Exception ex) { Duel.Log("~Helicopter count not changed: " + ex.Message); }
         }
     }
-}
+
+    /// <summary>Visual detection (Acoustics.playerHasDetectedWith[1]) is set by IsVesselVisibleByPeriscope while the target
+    /// is above water within visual range, and cleared only by DownScopeFunction (lowering the periscope). A ship never
+    /// lowers it, so a sub that surfaced near a ship stayed a 95% contact after it dived (Raf, 29 Nov: Chengdu vs LA, sonar
+    /// signal -26). In a duel, after each sonar sweep, a contact held by visual is checked again with the game's own test;
+    /// if it is no longer visible the flag is cleared and the game's contact-lost check runs (as ClearDetectionTypes does).</summary>
+    [HarmonyPatch(typeof(SensorManager), "SonarCheck")]
+    static class Patch_SonarCheck_VisualRecheck
+    {
+        static void Postfix(SensorManager __instance)
+        {
+            if (!Duel.InDuel) return;
+            try
+            {
+                Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+                if (ev == null) return;
+                for (int i = 0; i < ev.Length; i++)
+                {
+                    Vessel v = ev[i];
+                    if (v == null || v.acoustics == null || v.acoustics.playerHasDetectedWith == null || v.acoustics.playerHasDetectedWith.Length < 2) continue;
+                    if (!v.acoustics.playerHasDetectedWith[1]) continue;
+                    v.acoustics.playerHasDetectedWith[1] = false;
+                    if (__instance.IsVesselVisibleByPeriscope(i)) continue; // still in sight: set again
+                    Duel.Log("~Visual contact on slot " + i + " (" + (v.databaseshipdata != null ? v.databaseshipdata.shipPrefabName : "?") + ") no longer in sight");
+                    __instance.CheckIfContactLost(i, "VISUAL", false);
+                }
+            }
+            catch (System.Exception ex) { Duel.Log("~Visual recheck failed: " + ex.Message); }
+        }
+    }}
