@@ -22,6 +22,7 @@ namespace ColdWatersMP
         static bool _collapsed;
         static Vector2 _scroll;
         static Rect _rect = new Rect(10, 70, 330, 600);
+        static int _placedFor = -1;       // screen width the panel was put at the right edge for
         static GUIStyle _current;
 
         static readonly Dictionary<string, string> NationNames = new Dictionary<string, string>
@@ -99,9 +100,11 @@ namespace ColdWatersMP
             catch (System.Exception) { return; }
             if (_entries == null || _builtFor != units) { try { Build(units); } catch (System.Exception ex) { Duel.Log("~Vessel picker failed: " + ex.Message); return; } }
             if (_current == null) { _current = new GUIStyle(GUI.skin.button); _current.normal.textColor = Color.yellow; _current.fontStyle = FontStyle.Bold; }
+            // Right edge of the screen: the left side holds the game's vessel description (Raf, 29 Nov).
+            if (_placedFor != Screen.width) { _placedFor = Screen.width; _rect.x = Screen.width - _rect.width - 10; }
             if (_collapsed)
             {
-                if (GUI.Button(new Rect(_rect.x, _rect.y, 160, 26), "Vessel list (" + _entries.Count + ")")) _collapsed = false;
+                if (GUI.Button(new Rect(_rect.xMax - 160, _rect.y, 160, 26), "Vessel list (" + _entries.Count + ")")) _collapsed = false;
                 return;
             }
             _rect.height = Mathf.Min(_rect.height, Screen.height - _rect.y - 10);
