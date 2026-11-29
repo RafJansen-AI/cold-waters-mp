@@ -453,4 +453,26 @@ namespace ColdWatersMP
     {
         static void Prefix() { try { SubMasts.Hide(false); } catch (System.Exception ex) { Duel.Log("~ESM mast rule failed: " + ex.Message); } }
         static void Postfix() { SubMasts.Restore(); }
+    }
+    /// <summary>A towed decoy's map icon (Raf, 29 Nov): the game blinks every noisemaker icon (MapContact.flashIconTime,
+    /// only wake bubbles are exempt), and a towed decoy stays out all match, so it blinked all match; it also drew as large
+    /// as a fresh noisemaker. In a duel a towed decoy's icon is steady and at 60% size (localScale: the map zoom sets
+    /// sizeDelta, so the scale stays).</summary>
+    [HarmonyPatch(typeof(SensorManager), "AddNoiseMakerToArray")]
+    static class Patch_TowedDecoyIcon
+    {
+        const float Scale = 0.6f;
+        static void Postfix(Noisemaker objectToAdd)
+        {
+            try
+            {
+                if (!Duel.InDuel || objectToAdd == null || objectToAdd.databasecountermeasuredata == null || !objectToAdd.databasecountermeasuredata.isTowedDecoy) return;
+                MapContact icon = objectToAdd.tacMapNoisemakerIcon;
+                if (icon == null) return;
+                icon.enabled = false; // MapContact.FixedUpdate only blinks the icon
+                if (icon.shipDisplayIcon != null) icon.shipDisplayIcon.gameObject.SetActive(true);
+                if (icon.shipRectTransform != null) icon.shipRectTransform.localScale = new Vector3(Scale, Scale, 1f);
+            }
+            catch (System.Exception ex) { Duel.Log("~Towed decoy icon change failed: " + ex.Message); }
+        }
     }}
