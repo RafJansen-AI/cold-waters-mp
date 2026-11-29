@@ -480,6 +480,12 @@ namespace ColdWatersMP
             foreach (int g in grp) if (!order.Contains(g)) order.Add(g);
             int others = order.Count - 1;
 
+            if (Engagement == 1)
+            {
+                if (order.Count == 2) { AmbushPlace(hp, pid, grp, order, ids, pos, hdg); return; }
+                Log("~Ambush needs exactly two sides (" + order.Count + " here): meeting placement used");
+            }
+
             float hh = Rnd(0f, 360f);
             float range = Rnd(Mathf.Min(RangeMinNm, RangeMaxNm), Mathf.Max(RangeMinNm, RangeMaxNm));
             Vector3[] centre = new Vector3[order.Count];
@@ -532,6 +538,85 @@ namespace ColdWatersMP
                     ids.Add(pid[k]); pos.Add(p); hdg.Add(h);
                 }
             }
+        }
+
+        /// <summary>Engagement type (host setting): 0 meeting (the sides start in the range band off each other's bow), 1 ambush.</summary>
+        public static int Engagement = 0;
+        /// <summary>Ambush: which side sails in formation. 0 the surface ships (the side made only of ships; if that is not
+        /// clear, the host's side), 1 the host's side, 2 the other side.</summary>
+        public static int AmbushFormation = 0;
+        public static readonly string[] EngagementNames = { "Meeting", "Ambush" };
+        public static readonly string[] AmbushFormationNames = { "Surface ships", "Host's side", "Other side" };
+
+        /// <summary>Ambush (Raf, 29 Nov): one side sails in formation round the host's mission spot, all on one random
+        /// course; every vessel of the other side starts on its own at a random spot in the ring around the formation
+        /// between the range band's inner and outer distance (deep water preferred, at least 1 nm from its team-mates),
+        /// heading roughly towards the formation (within 90 deg). Formation: the lead in the middle, the others in a wedge
+        /// 0.8 nm back and 0.8 nm out per place.</summary>
+        static void AmbushPlace(Vector3 hp, List<int> pid, List<int> grp, List<int> order, List<int> ids, List<Vector3> pos, List<float> hdg)
+        {
+            // which group sails in formation
+            int fg = 0; // index into order: 0 = the host's group
+            if (AmbushFormation == 2) fg = 1;
+            else if (AmbushFormation == 0)
+            {
+                bool[] allShips = { true, true };
+                for (int k = 0; k < pid.Count; k++)
+                {
+                    int gi = order.IndexOf(grp[k]);
+                    bool ship;
+                    if (pid[k] == Session.MyId) { Vessel own = OwnVessel(); ship = own != null && own.databaseshipdata != null && Ships.IsPlayerShip(own.databaseshipdata.shipPrefabName); }
+                    else { Opponent o = Opp(pid[k]); ship = o != null && Ships.IsPlayerShip(o.Class); }
+                    if (!ship) allShips[gi] = false;
+                }
+                if (allShips[0] != allShips[1]) fg = allShips[0] ? 0 : 1;
+                else Log("~Ambush: " + (allShips[0] ? "both sides are ships" : "neither side is all ships") + ", the host's side sails in formation");
+            }
+            float lo = Mathf.Min(RangeMinNm, RangeMaxNm), hi = Mathf.Max(RangeMinNm, RangeMaxNm);
+            float course = Rnd(0f, 360f);
+            Vector3 fwd = Quaternion.Euler(0f, course, 0f) * Vector3.forward, right = Quaternion.Euler(0f, course + 90f, 0f) * Vector3.forward;
+            List<Vector3> hunters = new List<Vector3>();
+            int fm = 0;
+            for (int k = 0; k < pid.Count; k++)
+            {
+                int gi = order.IndexOf(grp[k]);
+                Vector3 p; float h;
+                if (gi == fg)
+                {
+                    int place = (fm + 1) / 2; float sideSign = fm % 2 == 1 ? 1f : -1f;
+                    p = hp + (-fwd * (0.8f * place) + right * (sideSign * 0.8f * place)) * UnitsPerNm;
+                    h = course;
+                    fm++;
+                }
+                else
+                {
+                    Vector3 best = hp; float bestDepth = -1f;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        float b = Rnd(0f, 360f);
+                        // area-uniform in the ring: more spots further out, as the ring is wider there
+                        float r = Mathf.Sqrt(Rnd(lo * lo, hi * hi));
+                        Vector3 c = hp + Quaternion.Euler(0f, b, 0f) * Vector3.forward * (r * UnitsPerNm);
+                        bool clear = true;
+                        foreach (Vector3 o in hunters) if (Vector3.Distance(o, c) < UnitsPerNm) { clear = false; break; }
+                        if (!clear && i < 30) continue;
+                        float sd = SeabedFeet(c);
+                        if (sd > bestDepth) { bestDepth = sd; best = c; }
+                        if (sd >= 600f) break;
+                    }
+                    if (bestDepth < 600f) Log("~WARNING: ambush spot without deep water; best seabed " + bestDepth.ToString("0") + " ft");
+                    p = best;
+                    hunters.Add(p);
+                    Vector3 to = hp - p; to.y = 0f;
+                    float toBrg = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                    h = Mathf.Repeat(toBrg + Rnd(-90f, 90f), 360f);
+                }
+                p.y = hp.y;
+                ids.Add(pid[k]); pos.Add(p); hdg.Add(Mathf.Repeat(h, 360f));
+                float nm = Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(hp.x, 0f, hp.z)) / UnitsPerNm;
+                Log("~Ambush: player " + pid[k] + (gi == fg ? " in formation" : " waiting") + ", " + nm.ToString("F1") + " nm from the formation centre");
+            }
+            Log("Ambush: " + (fg == 0 ? "the host's side" : "the other side") + " sails in formation, course " + course.ToString("F0") + "; the others wait " + lo.ToString("F1") + "-" + hi.ToString("F1") + " nm out");
         }
 
         /// <summary>Our own sub's and every puppet's start position, from the host's placement list.</summary>
