@@ -174,7 +174,7 @@ namespace ColdWatersMP
                 int n = pts.Count;
                 for (int k = 0; k < n; k++) pts[k] = Vector3.Lerp(target, near, k / (float)(n - 1));
                 if (lr.trailObject != null) lr.trailObject.transform.position = target;
-                if (Time.time - _followLogAt > 10f)
+                if (Duel.Verbose && Time.time - _followLogAt > 10f)
                 {
                     _followLogAt = Time.time;
                     Duel.Log("~" + (Duel.Opps.Count > 1 ? o.Label + "'s" : "Opponent's") + " towed decoy moved to where its owner has it (was off by more than 30 yd)");
@@ -207,7 +207,7 @@ namespace ColdWatersMP
                 if (destroyed) return;
                 if (deployed != d.GetDeployed() || (deployed && shortStay != d.isShortStay)) d.SetDeployed(deployed, shortStay);
                 if (deployed && active != d.GetDecoyActive()) d.SetDecoyActive(active);
-                if (active && Time.time - _diagAt > 10f) { _diagAt = Time.time; Diag(o, d); }
+                if (Duel.Verbose && active && Time.time - _diagAt > 10f) { _diagAt = Time.time; Diag(o, d); }
                 if (want != o.LastDecoy)
                 {
                     o.LastDecoy = want;

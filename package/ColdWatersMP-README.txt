@@ -1,4 +1,4 @@
-Cold Waters MP - 1v1 submarine duels for Cold Waters + DotMod
+﻿Cold Waters MP - multiplayer for Cold Waters + DotMod: subs and surface ships, duels to 4v4
 
 JSGME: put this whole ColdWatersMP folder in your Cold Waters\MODS folder and enable it in JSGME.
 Without JSGME: copy everything inside the folder into your Cold Waters folder (the one with ColdWaters.exe).

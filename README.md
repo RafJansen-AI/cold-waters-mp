@@ -1,15 +1,22 @@
-# Cold Waters MP
+﻿# Cold Waters MP
 
-**1v1 submarine duels for Cold Waters.** Two players, each in their own sub, hunting each other in the same ocean. It is a mod on top of [DotMod](https://github.com/DotModGroup/ColdWaters-DotMod), loaded with BepInEx.
+**Multiplayer for Cold Waters: submarines and surface ships, from 1v1 duels to team battles of up to 4v4.** Every player is in their own vessel in their own game, hunting the others in the same ocean. It is a mod on top of [DotMod](https://github.com/DotModGroup/ColdWaters-DotMod), loaded with BepInEx.
 
-> Status: **early test version.** It works end to end (tested GOG to GOG over LAN, Radmin VPN and Tailscale), but expect rough edges. Bug reports are welcome (see [Troubleshooting](#troubleshooting)).
+> Status: **1.0.** Feature-complete and well tested in duels and three-player battles (GOG to GOG over LAN, Radmin VPN, Tailscale and playit.gg). Full 4v4 games with eight real players are new ground: bug reports are welcome (see [Troubleshooting](#troubleshooting)).
 
 **Community:** find opponents, get help and share your duels on the [Cold Waters MP Discord](https://discord.gg/GxX6mU42ne).
 
 ## What you get
 
-- **Full duel sync:** movement, sonar (passive and active), torpedoes, missiles with torpedo payloads, noisemakers, damage and sinking, all in both games.
-- **Pick any single mission and any sub.** The host's map, weather, sea state, layer and difficulty are used for both players. Difficulty changes hull strength, TMA, reload and repair times; it does not change how loud contacts are.
+- **Full sync:** movement, sonar (passive and active), torpedoes, missiles with torpedo payloads, noisemakers, damage and sinking, in every player's game. Hits are decided by the target's game, so what you see is what happened to you.
+- **Surface ships as player vessels:** every DotMod player ship (frigates, destroyers, cruisers, carriers; NATO, Soviet, Chinese and more) against subs or other ships. Naval guns and RBU/depth-charge mortars, ASROC and other rocket-delivered torpedoes, anti-ship missiles, SAMs, CIWS and chaff all work between players; the defender's game decides shoot-downs and chaff, and the attacker sees the defender's CIWS fire.
+- **Helicopters:** launch, fly and drop torpedoes as in DotMod; the other players see them, can shoot them down with SAMs and CIWS, and see the enemy helicopter on their map only with their radar up. Helicopters with a dipping sonar hover at their waypoint, lower the sonar and build their own solution (active dips are heard by the target). A helicopter that dropped a weapon rearms on deck in 20 minutes (game time), with updates every 5 minutes.
+- **Towed decoys (Nixie):** they pull torpedoes in the firer's game too, and a torpedo destroyed by one is destroyed for everyone. The decoy's position is synced.
+- **Sensors that play fair:** a sub at periscope depth is found by a ship's radar by its raised masts, with the same odds the game's AI uses against you; ESM hears a sub only with its radar mast up. Radar, visual and ESM contacts are dropped when the target dives or slips away, and the map never shows a true position (trail, towed decoy) that your solution doesn't support.
+- **Team battles, up to 4v4** (8 players): two lobby teams, side colours, team-mates never targeted by your air defence. Or everyone on one team: free for all.
+- **Engagement types** (host): Meeting (sides start off each other's bow), Ambush (one team in formation, the other waiting on its flanks), Pursuit (the other team starts astern, in its baffles) and Barrier (the other team waits in a line across its course). A sketch in the host window shows each.
+- **Vessel picker:** search and filter by nation and sub/ship on the selection screen instead of clicking through 100+ vessels.
+- **Pick any single mission and any sub or ship.** The host's map, weather, sea state, layer and difficulty are used for both players. Difficulty changes hull strength, TMA, reload and repair times; it does not change how loud contacts are.
 - **Decoys as "ghost subs":** a MOSS or Korund decoy shows up for the other player as a second sub of the launcher's class, as loud as the launcher would be at the decoy's speed. A sharp sonar operator can spot it by its signature, its steady course and speed, or by running a torpedo past it. Tag a contact as a suspected decoy with the DECOY button in the ID book, or with Ctrl+F5. How decoys work, how to spot them and how contact numbers behave: [Decoys](docs/DECOYS.md).
 - **Contact tracks that don't give decoys away:** a decoy heard right next to a contact you track may take over that contact's number (a coin decides which of the two keeps it). A lost contact loses its number once its solution has decayed and leaves a faded "S1 Barbel?" marker; a new contact near that marker takes the old number back. Delete the marker with shift-click like any nav marker.
 - **Contact colours by side:** NATO blue, Warsaw Pact red, unidentified and civilian green, including the opponent's torpedoes and noisemakers.
@@ -78,7 +85,7 @@ This doesn't work if the host's internet provider puts them behind carrier-grade
 
 **Disconnect** (or **Stop hosting**) in the window ends the connection; during a duel it asks for a second click.
 
-Host settings in the MULTIPLAYER window (Ctrl+F6): conditions (as the mission, random, or custom, including a fixed ambient noise level), starting range, pause, time compression, Reduced Visibility and neutral traffic.
+Host settings in the MULTIPLAYER window (Ctrl+F6): conditions (as the mission, random, or custom, including a fixed ambient noise level), engagement type and which team sails in formation, starting range, pause, time compression, Reduced Visibility and neutral traffic. Teams: each player's **to A / to B** button in the window; new players join the smaller team.
 
 ## Keys
 
@@ -94,8 +101,11 @@ The game's own F-keys are not changed.
 
 ## Known limits
 
-- Only 1v1, only submarines, no aircraft.
-- Your opponent sees only your player name (set it in `BepInEx\config\cwmp.cfg`, default "Player").
+- No co-op against the AI yet (players fight each other), no campaign.
+- Fixed-wing aircraft (patrol planes) are not part of player battles; player helicopters can't drop sonobuoys (DotMod gives them no command for it).
+- A ship's MOSS decoy is as quiet as DotMod makes it: other players rarely hear it, though it still pulls torpedoes. A sub's MOSS or Korund shows as a ghost sub.
+- Full 4v4 with eight players over the internet is lightly tested; tell us how it goes.
+- Your opponents see only your player name (set it in `BepInEx\config\cwmp.cfg`, default "Player").
 
 ## Safe download
 
@@ -126,7 +136,7 @@ Setup: run `Uninstall.cmd`. JSGME: disable the mod (BepInEx leaves its own logs 
 - **No MULTIPLAYER button:** check that `winhttp.dll` and `BepInEx` sit next to `ColdWaters.exe`. Then open `BepInEx\LogOutput.log` and look for `Cold Waters MP ... loaded`.
 - **Can't connect:** check the address, whether the host has started hosting, the Windows firewall (UDP 7777 on the host), and whether your VPN is connected on both PCs. Without a VPN: the port forward (UDP, not TCP, to the host's current local address) and whether the host is behind carrier-grade NAT (see *Direct, without a VPN*).
 - **"Refused: ... differs":** the two installs differ. Use the same mod version, and put back any edited game files (or reinstall DotMod) on one side.
-- **Bug report:** open an issue with `BepInEx\LogOutput.log` from both players and what happened. For quick help, ask in #tech-support on the [Discord](https://discord.gg/GxX6mU42ne).
+- **Bug report:** open an issue with `BepInEx\LogOutput.log` from every player and what happened. For more detail, set `VerboseLog = true` under `[Debug]` in `BepInEx\config\cwmp.cfg` before playing. For quick help, ask in #tech-support on the [Discord](https://discord.gg/GxX6mU42ne).
 
 ## For developers
 

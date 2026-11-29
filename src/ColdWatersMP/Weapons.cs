@@ -1,4 +1,4 @@
-// Cold Waters MP - step 4: torpedoes and damage across both games. C# 5 / .NET 3.5.
+﻿// Cold Waters MP - step 4: torpedoes and damage across both games. C# 5 / .NET 3.5.
 // Rules: the firer's game runs the real torpedo (guidance, wire, seeker). The target's game shows a
 // "puppet torpedo" that follows the firer's state and, if it touches the target's real sub, lets the
 // game apply damage there. The target reports hits and its damage state back to the firer.
@@ -359,7 +359,7 @@ namespace ColdWatersMP
             // the sonar's detection checks afterwards).
             // A ship's decoy shown as a decoy (Raf, 29 Nov: never on his map, even close by): log every 5 s whether our
             // sonar hears it, by the same check the map uses (TacticalMap.RecordTorpedoPositions).
-            if (inc.ShipDecoy && own != null && Time.time - inc.DiagAt > 5f)
+            if (Duel.Verbose && inc.ShipDecoy && own != null && Time.time - inc.DiagAt > 5f)
             {
                 inc.DiagAt = Time.time;
                 try
@@ -375,7 +375,7 @@ namespace ColdWatersMP
                 }
                 catch (System.Exception ex) { Duel.Log("~Ship decoy check failed: " + ex.Message); inc.DiagAt = Time.time + 1e6f; }
             }
-            if (!inc.Decoy && t.tacMapTorpedoIcon != null && inc.IconChanges < 4)
+            if (Duel.Verbose && !inc.Decoy && t.tacMapTorpedoIcon != null && inc.IconChanges < 4)
             {
                 int icon = t.tacMapTorpedoIcon.gameObject.activeInHierarchy ? 1 : 0;
                 if (icon != inc.IconState)

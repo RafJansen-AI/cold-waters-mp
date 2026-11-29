@@ -38,6 +38,9 @@ namespace ColdWatersMP
 
         public static Session Session;
         public static System.Action<string> Log = delegate { };
+        /// <summary>Debug.VerboseLog: the periodic diagnostic dumps (sonar/tracks every 10 s, dips, decoys, shells, hull
+        /// volumes). Off for players: their log keeps events and failures.</summary>
+        public static bool Verbose;
         public static float RangeNm = 6f;          // legacy single value (config); the band below is used
         public static float RangeMinNm = 4f, RangeMaxNm = 9f; // host: start range is random in this band
         static readonly System.Random _placeRng = new System.Random();
@@ -1069,7 +1072,7 @@ namespace ColdWatersMP
             if (InGame.Count == 0 || OwnVessel() == null) return;
 
             _diagTimer += Time.unscaledDeltaTime;
-            if (_diagTimer >= 10f) { _diagTimer = 0f; LogSonarDiagnostics(); }
+            if (_diagTimer >= 10f) { _diagTimer = 0f; if (Verbose) LogSonarDiagnostics(); }
 
             _sendTimer += Time.unscaledDeltaTime;
             if (_sendTimer >= 0.1f)
@@ -1078,7 +1081,7 @@ namespace ColdWatersMP
                 SendOwnState(OwnVessel());
             }
             foreach (Opponent o in InGame) if (o.Puppet != null) DrivePuppet(o);
-            if (PlacementApplied) { try { RoundDiag.DumpHitVolumes(); } catch (System.Exception) { } }
+            if (PlacementApplied && Verbose) { try { RoundDiag.DumpHitVolumes(); } catch (System.Exception) { } }
             try { Ghosts.Update(); } catch (System.Exception ex) { Log("~Ghost update failed: " + ex); }
             try { Tracks.Update(); } catch (System.Exception ex) { Log("~Track update failed: " + ex.Message); }
             try { ApplyOpponentColor(); } catch (System.Exception) { }

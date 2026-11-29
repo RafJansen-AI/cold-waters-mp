@@ -14,10 +14,11 @@ namespace ColdWatersMP
         public static string ModHash = "";
         public static bool DevKeysOn;
         bool _confirmDisconnect;
-        public const string PluginVersion = "0.2.0-beta.1";   // shown to players and compared at connect
-        public const string PluginVersionNumber = "0.2.0";    // BepInEx needs a plain version number
+        public const string PluginVersion = "1.0.0";   // shown to players and compared at connect
+        public const string PluginVersionNumber = "1.0.0";    // BepInEx needs a plain version number
 
         ConfigEntry<string> _role, _hostAddress, _playerName, _fakeHash;
+        ConfigEntry<bool> _verbose;
         ConfigEntry<int> _port;
         ConfigEntry<string> _password;
         ConfigEntry<bool> _autoStart, _devKeys;
@@ -55,6 +56,8 @@ namespace ColdWatersMP
             if (_devKeys.Value && slots >= 1 && slots <= 40) Ghosts.Slots = slots;
             int split = Config.Bind("Debug", "TrackSplit", 0, "Testing only (needs DevKeys): a new contact next to a tracked one: 0 coin flip, 1 always swap identities, 2 never").Value;
             Tracks.SplitMode = _devKeys.Value ? split : 0;
+            _verbose = Config.Bind("Debug", "VerboseLog", false, "Testing: write the periodic diagnostic lines to the log (sonar and tracks every 10 s, dipping, towed decoys, shells). Off in normal play; events and errors are always logged.");
+            Duel.Verbose = _verbose.Value;
             _fakeHash = Config.Bind("Debug", "FakeDllHash", "", "Testing only (needs DevKeys): pretend Assembly-CSharp.dll has this hash");
             _rangeMin = Config.Bind("Duel", "RangeMinNm", 4f, "Host: shortest starting distance (the actual one is random in the band)");
             _rangeMax = Config.Bind("Duel", "RangeMaxNm", 9f, "Host: longest starting distance");

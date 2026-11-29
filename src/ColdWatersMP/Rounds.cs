@@ -1,4 +1,4 @@
-// Cold Waters MP - mortar rounds (RBU and similar) and naval gun shells in multiplayer. C# 5 / .NET 3.5.
+﻿// Cold Waters MP - mortar rounds (RBU and similar) and naval gun shells in multiplayer. C# 5 / .NET 3.5.
 // Both are Projectile_DepthCharge objects (shells have isNavalShell), started by hand by Player_RBU.FireRBUMortar and
 // Player_Guns.FireGun. As with torpedoes, the target decides: the firer's game sends every round it fires; every other
 // game starts a copy with the same position, direction, speed and fuse depth, and that copy can damage its own vessel.
@@ -188,7 +188,7 @@ namespace ColdWatersMP
 
         public static void Tag(Projectile_DepthCharge dc, int serial, bool own, int targetId, int sender)
         {
-            if (serial > MaxSerial) { _shells.Remove(dc.GetInstanceID()); return; }
+            if (!Duel.Verbose || serial > MaxSerial) { _shells.Remove(dc.GetInstanceID()); return; }
             _shells[dc.GetInstanceID()] = new Info { Serial = serial, Own = own, TargetId = targetId, Firer = own ? Duel.Session.MyId : sender, T0 = Time.time };
         }
 

@@ -1,4 +1,4 @@
-// Cold Waters MP - a dipping sonar for the player's helicopter (docs/SURFACE.md). C# 5 / .NET 3.5.
+﻿// Cold Waters MP - a dipping sonar for the player's helicopter (docs/SURFACE.md). C# 5 / .NET 3.5.
 // DotMod's player helicopter (DotModPlayerAircraft) has no sensors: it flies waypoints and drops torpedoes. The AI
 // helicopter dips (Helicopter.CheckDippingSonar) with its type's sonar (SH-60B AQS-13F, Helix, Hormone, Lynx, Z-9 ...).
 // Here a player helicopter with a dipping sonar hovers at its last waypoint (instead of DotMod's orbit) and dips: after each of the game's own sonar sweeps
@@ -275,7 +275,7 @@ namespace ColdWatersMP
                 float land = sm.GetLandMaskingPenalty(ht, v.transform);
                 if (land > 0f) { signal /= land; if (active) act /= land; }
                 if (act > signal) signal = act;
-                if (Duel.InDuel && Duel.IsPuppet(v)) Duel.Log("~Dip listen: vessel " + i + " at " + (m / 914.4f).ToString("F1") + " kyd, signal " + signal.ToString("F1") + " (threshold " + threshold.ToString("F1") + ", noise " + noise.ToString("F1") + ", layer " + layer.ToString("+0.0;-0.0") + ", CZ " + cz.ToString("+0.0;-0.0") + ", land x" + land.ToString("F2") + (active ? ", active " + act.ToString("F1") : "") + ")");
+                if (Duel.Verbose && Duel.InDuel && Duel.IsPuppet(v)) Duel.Log("~Dip listen: vessel " + i + " at " + (m / 914.4f).ToString("F1") + " kyd, signal " + signal.ToString("F1") + " (threshold " + threshold.ToString("F1") + ", noise " + noise.ToString("F1") + ", layer " + layer.ToString("+0.0;-0.0") + ", CZ " + cz.ToString("+0.0;-0.0") + ", land x" + land.ToString("F2") + (active ? ", active " + act.ToString("F1") : "") + ")");
                 if (signal <= threshold) continue;
                 found++;
                 bool already = sm.detectedByPlayer != null && i < sm.detectedByPlayer.Length && sm.detectedByPlayer[i];
