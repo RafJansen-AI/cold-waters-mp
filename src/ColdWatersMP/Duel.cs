@@ -13,6 +13,7 @@ namespace ColdWatersMP
     public class Opponent
     {
         public int Id; public string Name = ""; public int Team;
+        public byte Masts; // their raised masts, bit k = mast k (0 periscope, 1 ESM, 2 radar)
         public int Class = -1; public string ClassName = ""; public float RpgSelfNoiseBonus; public int MissionId = -1;
         public byte LastDecoy;           // the towed decoy state last applied to their puppet (logging)
         public bool InMission, InOldMission, AtStations;
@@ -117,6 +118,37 @@ namespace ColdWatersMP
 
         static float _diagTimer;
 
+        /// <summary>Our raised masts as bits (mast k = bit k), sent with our state.</summary>
+        static byte MastBits(Vessel v)
+        {
+            SubmarineFunctions sf = v.submarineFunctions;
+            if (sf == null || sf.scopeStatus == null) return 0;
+            int b = 0;
+            for (int k = 0; k < sf.scopeStatus.Length && k < 8; k++) if (sf.GetMastIsUp(k)) b |= 1 << k;
+            return (byte)b;
+        }
+
+        /// <summary>Which of the game's four detection types hold a contact: S sonar, V visual, R radar, E ESM.</summary>
+        static string HeldBy(Vessel p)
+        {
+            bool[] f = p.acoustics != null ? p.acoustics.playerHasDetectedWith : null;
+            if (f == null) return "?";
+            string s = "";
+            string[] n = { "S", "V", "R", "E" };
+            for (int k = 0; k < f.Length && k < n.Length; k++) if (f[k]) s += n[k];
+            return s.Length > 0 ? s : "-";
+        }
+
+        /// <summary>Our raised masts by index (0 periscope, 1 ESM, 2 radar, ...).</summary>
+        static string OwnMasts(Vessel own)
+        {
+            SubmarineFunctions sf = own.submarineFunctions;
+            if (sf == null || sf.scopeStatus == null) return "?";
+            string s = "";
+            for (int k = 0; k < sf.scopeStatus.Length; k++) if (sf.GetMastIsUp(k)) s += k;
+            return s.Length > 0 ? s : "-";
+        }
+
         /// <summary>Every 10 s: what our sonar makes of each opponent (to chase one-sided detection).</summary>
         static void LogSonarDiagnostics()
         {
@@ -135,7 +167,9 @@ namespace ColdWatersMP
                         + " | their silent " + o.RunningSilent + ", active " + o.ActiveSonar + ", speed " + (p.vesselmovement.shipSpeed.z * 10f).ToString("F0") + " kt"
                         + " | our active " + own.acoustics.usingActiveSonar
                         + " | ENV ambient " + sm.currentOceanAmbientNoise.ToString("F1") + ", layer " + sm.layerDepthInFeet.ToString("F0") + " ft str " + sm.layerStrength.ToString("F2")
-                        + ", duct " + sm.surfaceDuctStrength.ToString("F2") + ", sea " + sm.seaState);
+                        + ", duct " + sm.surfaceDuctStrength.ToString("F2") + ", sea " + sm.seaState
+                        + " | their depth here " + ((1000f - p.transform.position.y) * GameDataManager.unitsToFeet).ToString("F0") + " ft (sent " + ((1000f - o.S1.Pos.y) * GameDataManager.unitsToFeet).ToString("F0") + ")"
+                        + ", held by " + HeldBy(p) + ", our masts up " + OwnMasts(own));
                 }
                 Log("~TRACKS " + Tracks.Describe());
             }
@@ -168,7 +202,7 @@ namespace ColdWatersMP
         static bool AllAtStations { get { foreach (Opponent o in InGame) if (!o.AtStations && _opps.ContainsKey(o.Id)) return false; return true; } }
 
         // Latest two states of a puppet, for extrapolation
-        internal struct SubState { public float T; public Vector3 Pos; public Vector3 Euler; public float SpeedZ; public int Telegraph; public Vector2 Rudder; public Vector2 Ballast; public bool Cav; public bool Silent; public bool Submerged; public bool Active; public byte Towed; public byte Decoy; }
+        internal struct SubState { public float T; public Vector3 Pos; public Vector3 Euler; public float SpeedZ; public int Telegraph; public Vector2 Rudder; public Vector2 Ballast; public bool Cav; public bool Silent; public bool Submerged; public bool Active; public byte Towed; public byte Decoy; public byte Masts; }
 
         public static string StatusLine
         {
@@ -1071,6 +1105,7 @@ namespace ColdWatersMP
                 w.Write(v.acoustics.usingActiveSonar);
                 w.Write(TowedState(v));
                 w.Write(Decoys.State(v));
+                w.Write(MastBits(v));
             }, false);
         }
 
@@ -1203,10 +1238,12 @@ namespace ColdWatersMP
                     s.Active = r.ReadBoolean();
                     s.Towed = r.ReadByte();
                     s.Decoy = r.ReadByte();
+                    s.Masts = r.ReadByte();
                     if (o.StateCount > 0 && s.T <= o.S1.T) break; // stale/out of order
                     if (o.Sunk && !o.InMission) break; // they left this battle: their next mission is not ours
                     o.S0 = o.StateCount > 0 ? o.S1 : s; o.S1 = s; o.S1Local = Time.time;
                     o.RunningSilent = s.Silent;
+                    o.Masts = s.Masts;
                     if (s.Active != o.ActiveSonar) Log(who + " switched to " + (s.Active ? "ACTIVE" : "passive") + " sonar");
                     o.ActiveSonar = s.Active;
                     o.StateCount++; o.HaveState = true;

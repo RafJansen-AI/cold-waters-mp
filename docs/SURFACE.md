@@ -455,3 +455,17 @@ astern of the formation, inside 30 deg of its wake (its baffles), at a range fro
 (within 20 deg). In **Barrier** it waits in a line across the formation's course, a range from the band ahead, 3 nm
 apart (line centre shifted up to 1.5 nm off the track), each patrolling along the line (course +-90, within 20 deg).
 Sketches for both seen in the host window; placement not yet run in a match.
+
+## 29 Nov afternoon: contacts held after a sub dives (Raf: Chengdu vs LA, Type 42 vs Guppy)
+- A ship kept a sub at 95% after it dived, with sonar far below the lose threshold (MaintainContactThreshold 1).
+  Read in code: the game drops a contact only when no detection type holds it (sonar, visual, radar, ESM; the last
+  three count only while our matching mast is up, and a ship's always is). Visual is cleared only by lowering the
+  periscope (DownScopeFunction), so a sub seen surfaced stayed "visual" for a ship. Radar and ESM are swept every ~10 s
+  while the mast is up (SensorManager.FixedUpdate, CheckPlayerRADAR / CycleThroughESM), which should drop a dived sub;
+  why the Guppy stayed is not yet known (the screenshot shows its sail at the waterline in the Type 42's game).
+- Changes (Ships.cs): visual, radar and ESM flags re-checked after each sonar sweep with the game's rule (one failing
+  is cleared and the game's contact-lost check runs).
+- Player subs on radar/ESM now follow the masts rule the AI uses against the player (Raf): radar sees a sub when its
+  hull is surfaced, always with its radar mast up, other masts only inside 0.04 x radar range each; ESM only with its
+  radar mast up. Masts are sent with the vessel state (new byte: both players need this version).
+- Diagnostic in the 10 s SONAR line: their depth here and as sent, which flags hold them (S V R E), our masts up.

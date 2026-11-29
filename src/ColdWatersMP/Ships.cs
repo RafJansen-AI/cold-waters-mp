@@ -300,6 +300,8 @@ namespace ColdWatersMP
         {
             DatabaseShipData d = v.databaseshipdata, od = own.databaseshipdata;
             if (d == null || od == null || od.radarID < 0 || v.isSinking) return false;
+            Opponent po;
+            if (SubMasts.IsPuppetSub(v, out po) && !SubMasts.RadarCanSee(own, v, po)) return false;
             if (d.shipType == "BIOLOGIC") return false;
             float y = v.transform.position.y;
             if (d.shipType == "SUBMARINE" ? y < 999.69f : y < 999.85f) return false;
@@ -315,6 +317,8 @@ namespace ColdWatersMP
         {
             DatabaseShipData d = v.databaseshipdata;
             if (d == null || d.radarID < 0 || v.isSinking) return false;
+            Opponent po;
+            if (SubMasts.IsPuppetSub(v, out po) && !SubMasts.EsmCanHear(po)) return false;
             if (d.shipType == "SUBMARINE" && v.transform.position.y < 999.69f) return false;
             if (!sm.CheckIfSensorClearOfTerrain(v.transform, own.transform)) return false;
             float range = UIFunctions.globaluifunctions.database.databaseradardata[d.radarID].radarRange;
@@ -360,4 +364,74 @@ namespace ColdWatersMP
             }
             catch (System.Exception ex) { Duel.Log("~Visual recheck failed: " + ex.Message); }
         }
+    }
+    /// <summary>Another player's sub on our radar and ESM (Raf, 29 Nov). The game's player radar sees any sub hull above
+    /// 999.69 (about periscope depth), and ESM hears any sub that high, masts or not; against the AI that hardly matters.
+    /// The AI's radar finds the player by their masts (SensorManager.FixedUpdate: hull surfaced 0.6, each raised mast
+    /// +0.04, radar mast up +1.5 x radar visibility, times the radar's range; the threshold meter). Same rule here for a
+    /// player's sub: our radar sees it when its hull is surfaced (above submergedat), always when its radar mast is up,
+    /// and with other masts up only inside 0.04 x our radar range per mast; ESM hears it only when its radar mast is up.
+    /// During the game's own radar and ESM sweeps a sub that fails is held just below 999.69 so the game skips it.</summary>
+    public static class SubMasts
+    {
+        public static bool IsPuppetSub(Vessel v, out Opponent o)
+        {
+            o = Duel.InDuel && v != null ? Duel.ByPuppet(v) : null;
+            return o != null && v.databaseshipdata != null && v.databaseshipdata.shipType == "SUBMARINE";
+        }
+
+        static int Count(byte b) { int n = 0; for (int k = 0; k < 8; k++) if ((b & (1 << k)) != 0) n++; return n; }
+
+        public static bool RadarCanSee(Vessel own, Vessel v, Opponent o)
+        {
+            if (v.transform.position.y > v.databaseshipdata.submergedat) return true; // hull on the surface
+            if ((o.Masts & 4) != 0) return true;                                       // radar mast up: transmitting
+            int n = Count(o.Masts);
+            if (n == 0 || own == null || own.databaseshipdata == null || own.databaseshipdata.radarID < 0) return false;
+            float range = UIFunctions.globaluifunctions.database.databaseradardata[own.databaseshipdata.radarID].radarRange * 0.04f * n;
+            return Vector3.Distance(own.transform.position, v.transform.position) * GameDataManager.yardsScale < range;
+        }
+
+        public static bool EsmCanHear(Opponent o) { return (o.Masts & 4) != 0; }
+
+        static readonly List<KeyValuePair<Transform, float>> _held = new List<KeyValuePair<Transform, float>>();
+
+        /// <summary>Before a radar (radar true) or ESM sweep: hold every player sub that fails the rule just below 999.69.</summary>
+        public static void Hide(bool radar)
+        {
+            _held.Clear();
+            if (!Duel.InDuel) return;
+            Vessel own = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+            foreach (Opponent o in Duel.InGame)
+            {
+                Vessel v = o.Puppet; Opponent po;
+                if (v == null || !IsPuppetSub(v, out po)) continue;
+                Vector3 p = v.transform.position;
+                if (p.y < 999.69f) continue;
+                if (radar ? RadarCanSee(own, v, o) : EsmCanHear(o)) continue;
+                _held.Add(new KeyValuePair<Transform, float>(v.transform, p.y));
+                p.y = 999.6f; v.transform.position = p;
+            }
+        }
+
+        public static void Restore()
+        {
+            foreach (KeyValuePair<Transform, float> kv in _held)
+                if (kv.Key != null) { Vector3 p = kv.Key.position; p.y = kv.Value; kv.Key.position = p; }
+            _held.Clear();
+        }
+    }
+
+    [HarmonyPatch(typeof(SensorManager), "CheckPlayerRADAR")]
+    static class Patch_CheckPlayerRADAR_SubMasts
+    {
+        static void Prefix() { try { SubMasts.Hide(true); } catch (System.Exception ex) { Duel.Log("~Radar mast rule failed: " + ex.Message); } }
+        static void Postfix() { SubMasts.Restore(); }
+    }
+
+    [HarmonyPatch(typeof(SensorManager), "CycleThroughESM")]
+    static class Patch_CycleThroughESM_SubMasts
+    {
+        static void Prefix() { try { SubMasts.Hide(false); } catch (System.Exception ex) { Duel.Log("~ESM mast rule failed: " + ex.Message); } }
+        static void Postfix() { SubMasts.Restore(); }
     }}
