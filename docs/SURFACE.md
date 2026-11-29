@@ -1,4 +1,4 @@
-# Surface vessels (design draft)
+﻿# Surface vessels (design draft)
 
 Status: plan only, nothing built (27 Nov). Goal of the next release: a player can command a surface ship instead of a
 submarine, against subs and against other ships, in 1v1 and in team battles ([TEAMS.md](TEAMS.md)).
@@ -443,8 +443,10 @@ firer (only the results are synced), surface-ship MOSS (step 8), result line cou
 Host setting **Engagement**: Meeting (as before: the other side starts in the range band off the host's bow) or
 **Ambush**: one side sails in formation round the host's mission spot on one random course (lead in the middle, the
 others in a wedge 0.8 nm back and 0.8 nm out per place); every vessel of the other side starts on its own at a random
-spot in the ring between "Range from" and "Range to" round the formation (area-uniform, deep water preferred, at least
+spot on the formation's flanks (within 45 deg of either beam, the flanks in turn; Raf's sketch) between "Range from" and "Range to" (area-uniform, deep water preferred, at least
 1 nm from its team-mates), heading roughly towards the formation (within 90 deg). **In formation**: the surface ships
 (the side made only of ships; otherwise the host's side), the host's side, or the other side. Needs exactly two sides
 (1v1 or two teams); three or more fall back to Meeting. Placement is the host's alone (sent as today), so clients need
 nothing new. Untested in game (a self-test hung a copy at the menu, my window restore, not this code).
+
+The host window shows a small sketch of the chosen engagement type (EngagementPicture.cs; red A, blue B, bands, start courses). Seen working 29 Nov.
