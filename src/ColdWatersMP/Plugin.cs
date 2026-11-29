@@ -120,7 +120,7 @@ namespace ColdWatersMP
             new Harmony("cwmp").PatchAll(typeof(CwmpPlugin).Assembly);
             Log("Harmony patches applied");
             if (_autoStart.Value) StartSession();
-            Log("Cold Waters MP " + PluginVersion + " loaded. Ctrl+F5: tag contact as decoy, Ctrl+F6: multiplayer window, Ctrl+F8: start a held mission, Ctrl+F9: overlay, Ctrl+F12: reconnect" + (_devKeys.Value ? ". DEV KEYS ON: Ctrl+F7 teleport, Ctrl+F11 test chat" : ""));
+            Log("Cold Waters MP " + PluginVersion + " loaded. Ctrl+F5: tag contact as decoy, Ctrl+F6: multiplayer window, Ctrl+F8: start a held mission, Ctrl+F9: overlay, Ctrl+F12: reconnect" + (_devKeys.Value ? ". DEV KEYS ON: Ctrl+F7 teleport, Ctrl+F11 test chat, Ctrl+F3 render probe, Ctrl+F2 render test steps" : ""));
         }
 
         void Start()
@@ -188,6 +188,8 @@ namespace ColdWatersMP
                 if (Input.GetKeyDown(KeyCode.F6)) _showSettings = !_showSettings;
                 if (Input.GetKeyDown(KeyCode.F12)) RequestReconnect(true);
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F7)) Duel.DebugTeleportNearOpponent(_teleportNm.Value);
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F3)) RenderProbe.Start(); // dev: watch the render state for 20 s
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F2)) RenderProbe.NextStep(); // dev: switch render candidates off one at a time
                 if (Input.GetKeyDown(KeyCode.F5)) Ghosts.ToggleMarkCurrent(); // tag the selected contact as DECOY
                 if (Input.GetKeyDown(KeyCode.F8)) { Duel.ReleaseHeldLoad("Ctrl+F8 pressed"); Duel.ReleaseStations("Ctrl+F8 pressed"); }
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F10))
@@ -202,6 +204,7 @@ namespace ColdWatersMP
             try { Duel.Update(); }
             catch (System.Exception ex) { Log("Duel error: " + ex); }
             try { SnowFix(); } catch (System.Exception) { }
+            try { RenderProbe.Tick(); } catch (System.Exception) { }
             try { Match.HoldVisibility(); } catch (System.Exception) { }
         }
 
