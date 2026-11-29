@@ -1,4 +1,4 @@
-﻿// Cold Waters MP - step 4: torpedoes and damage across both games. C# 5 / .NET 3.5.
+// Cold Waters MP - step 4: torpedoes and damage across both games. C# 5 / .NET 3.5.
 // Rules: the firer's game runs the real torpedo (guidance, wire, seeker). The target's game shows a
 // "puppet torpedo" that follows the firer's state and, if it touches the target's real sub, lets the
 // game apply damage there. The target reports hits and its damage state back to the firer.
@@ -293,6 +293,16 @@ namespace ColdWatersMP
             foreach (KeyValuePair<int, Incoming> kv in _incoming) if (kv.Value.T == t) { id = kv.Key; inc = kv.Value; break; }
             if (inc == null) return;
             string tag = Tag(inc.Firer, inc.Id);
+
+            // The firer is gone (link lost, they or we left the session): no more states, so the copy would stand still
+            // in the water, armed, and could still hit (1v2 on 29 Nov: frozen torpedoes after the host reconnected, and
+            // one hit a ship 0.4 s after the link dropped). End it quietly; the firer's game no longer counts anything.
+            if (!Active || !S.Players.Exists(p => p.Id == inc.Firer.Id))
+            {
+                Duel.Log((inc.Decoy ? "~" : "") + tag + " removed: its player is no longer connected");
+                Kill(id, false);
+                return;
+            }
 
             // A missile's smoke trail is switched on in Torpedo.FixedUpdate once it is out of the water, which a copy skips:
             // the Igla copy flew with no trail and could not be seen (Raf, 28 Nov). Switch it on here the same way.

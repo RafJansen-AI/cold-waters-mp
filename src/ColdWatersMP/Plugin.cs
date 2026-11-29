@@ -1,4 +1,4 @@
-﻿// Cold Waters MP - BepInEx entry point, config and debug overlay. C# 5 / .NET 3.5.
+// Cold Waters MP - BepInEx entry point, config and debug overlay. C# 5 / .NET 3.5.
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
@@ -14,6 +14,7 @@ namespace ColdWatersMP
         public static string ModHash = "";
         public static bool DevKeysOn;
         bool _confirmDisconnect;
+        float _confirmReconnectUntil = -1f; // mid-duel Reconnect / Ctrl+F12 needs a second press within 3 s
         public const string PluginVersion = "1.0.0";   // shown to players and compared at connect
         public const string PluginVersionNumber = "1.0.0";    // BepInEx needs a plain version number
 
@@ -144,6 +145,26 @@ namespace ColdWatersMP
             catch (System.Exception ex) { Log("Session start failed: " + ex.Message); }
         }
 
+        /// <summary>Reconnect (button or Ctrl+F12). Mid-duel it drops every player out of the match and nobody can rejoin
+        /// that mission (1v2 on 29 Nov: the host pressed it after sinking and both others were cut off), so it needs a
+        /// second press within 3 s.</summary>
+        void RequestReconnect(bool key)
+        {
+            bool live = Duel.InDuel && _session.State == SessionState.Ready;
+            if (live && Time.realtimeSinceStartup >= _confirmReconnectUntil)
+            {
+                _confirmReconnectUntil = Time.realtimeSinceStartup + 3f;
+                string what = (key ? "Press Ctrl+F12 again" : "Click Reconnect again") + " within 3 s to reconnect: "
+                    + (_session.IsHost ? "as host this drops every player out of the match" : "this drops you out of the match") + ", and nobody can rejoin it";
+                Log(what);
+                try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); }
+                catch (System.Exception) { }
+                return;
+            }
+            _confirmReconnectUntil = -1f;
+            _session.Leave(); StartSession();
+        }
+
         void Update()
         {
             HudSelfTest.Tick();
@@ -154,7 +175,7 @@ namespace ColdWatersMP
             {
                 if (Input.GetKeyDown(KeyCode.F9)) { _overlayMode = (_overlayMode + 1) % 3; if (!_devKeys.Value && _overlayMode == 0) _overlayMode = 1; _overlayCfg.Value = _overlayMode; }
                 if (Input.GetKeyDown(KeyCode.F6)) _showSettings = !_showSettings;
-                if (Input.GetKeyDown(KeyCode.F12)) { _session.Leave(); StartSession(); }
+                if (Input.GetKeyDown(KeyCode.F12)) RequestReconnect(true);
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F7)) Duel.DebugTeleportNearOpponent(_teleportNm.Value);
                 if (Input.GetKeyDown(KeyCode.F5)) Ghosts.ToggleMarkCurrent(); // tag the selected contact as DECOY
                 if (Input.GetKeyDown(KeyCode.F8)) { Duel.ReleaseHeldLoad("Ctrl+F8 pressed"); Duel.ReleaseStations("Ctrl+F8 pressed"); }
@@ -267,7 +288,8 @@ namespace ColdWatersMP
             GUILayout.BeginHorizontal();
             SessionState stateAtLayout = _session.State; // fixed for this GUI event: the buttons below may change it
             if (stateAtLayout == SessionState.Idle || !Duel.InDuel) _confirmDisconnect = _confirmDisconnect && stateAtLayout != SessionState.Idle && Duel.InDuel;
-            if (GUILayout.Button(connected ? "Reconnect" : (host ? "Start hosting" : "Join"), GUILayout.Width(150))) { _session.Leave(); StartSession(); }
+            string rl = connected ? (Time.realtimeSinceStartup < _confirmReconnectUntil ? "Sure? Ends the match" : "Reconnect") : (host ? "Start hosting" : "Join");
+            if (GUILayout.Button(rl, GUILayout.Width(150))) RequestReconnect(false);
             string dl = _confirmDisconnect ? "Sure? Ends the duel" : (_session.IsHost ? "Stop hosting" : "Disconnect");
             if (stateAtLayout != SessionState.Idle && GUILayout.Button(dl, GUILayout.Width(150)))
             {
