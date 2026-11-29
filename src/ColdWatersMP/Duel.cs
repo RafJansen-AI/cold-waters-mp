@@ -202,7 +202,7 @@ namespace ColdWatersMP
         static bool AllAtStations { get { foreach (Opponent o in InGame) if (!o.AtStations && _opps.ContainsKey(o.Id)) return false; return true; } }
 
         // Latest two states of a puppet, for extrapolation
-        internal struct SubState { public float T; public Vector3 Pos; public Vector3 Euler; public float SpeedZ; public int Telegraph; public Vector2 Rudder; public Vector2 Ballast; public bool Cav; public bool Silent; public bool Submerged; public bool Active; public byte Towed; public byte Decoy; public byte Masts; }
+        internal struct SubState { public float T; public Vector3 Pos; public Vector3 Euler; public float SpeedZ; public int Telegraph; public Vector2 Rudder; public Vector2 Ballast; public bool Cav; public bool Silent; public bool Submerged; public bool Active; public byte Towed; public byte Decoy; public byte Masts; public bool HasDecoyPos; public Vector3 DecoyPos; }
 
         public static string StatusLine
         {
@@ -1106,6 +1106,8 @@ namespace ColdWatersMP
                 w.Write(TowedState(v));
                 w.Write(Decoys.State(v));
                 w.Write(MastBits(v));
+                Vector3 dp; bool hasDp = Decoys.Position(v, out dp);
+                w.Write(hasDp); if (hasDp) WriteV3(w, dp);
             }, false);
         }
 
@@ -1138,6 +1140,7 @@ namespace ColdWatersMP
             puppet.submerged = s1.Submerged;
             ApplyTowed(puppet, s1.Towed);
             Decoys.Apply(o, s1.Decoy);
+            if (s1.HasDecoyPos) Decoys.Follow(o, s1.DecoyPos);
 
             // Extrapolate the target pose from the last two states (unit-agnostic)
             Vector3 target = s1.Pos;
@@ -1239,6 +1242,7 @@ namespace ColdWatersMP
                     s.Towed = r.ReadByte();
                     s.Decoy = r.ReadByte();
                     s.Masts = r.ReadByte();
+                    s.HasDecoyPos = r.ReadBoolean(); if (s.HasDecoyPos) s.DecoyPos = ReadV3(r);
                     if (o.StateCount > 0 && s.T <= o.S1.T) break; // stale/out of order
                     if (o.Sunk && !o.InMission) break; // they left this battle: their next mission is not ours
                     o.S0 = o.StateCount > 0 ? o.S1 : s; o.S1 = s; o.S1Local = Time.time;

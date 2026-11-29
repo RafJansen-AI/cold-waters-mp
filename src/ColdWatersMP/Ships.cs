@@ -134,6 +134,56 @@ namespace ColdWatersMP
             catch (System.Exception) { return 0; }
         }
 
+        /// <summary>Our deployed decoy's position (the end of DotMod's cable trail, where the decoy body is), sent with our state.</summary>
+        public static bool Position(Vessel v, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            DotModTowedDecoy d = v != null && v.vesselmovement != null ? v.vesselmovement.towedDecoy : null;
+            if (d == null) return false;
+            try
+            {
+                if (!d.GetDeployed() || d.isDestroyed) return false;
+                DotModCustomLineRenderer lr = Traverse.Create(d).Field("lineRenderer").GetValue<DotModCustomLineRenderer>();
+                if (lr == null || lr.trailObject == null) return false;
+                pos = lr.trailObject.transform.position;
+                return true;
+            }
+            catch (System.Exception) { return false; }
+        }
+
+        const float FollowSnapUnits = 0.4f; // ~30 yd
+
+        /// <summary>DotMod's cable is a trail of the towing vessel's own path, with the decoy at its end. A puppet's path
+        /// differs from its player's (it snaps when it falls behind, e.g. after a gap or under time compression), so its
+        /// trail broke and the decoy ended up elsewhere than in its owner's game (Raf, 29 Nov). When the puppet's decoy is
+        /// more than ~30 yd from where its owner's is, its trail is laid straight from the real decoy position to the
+        /// ship, and the decoy body put there; smaller differences are left, so the cable still curves after turns.</summary>
+        public static void Follow(Opponent o, Vector3 target)
+        {
+            Vessel v = o.Puppet;
+            DotModTowedDecoy d = v != null && v.vesselmovement != null ? v.vesselmovement.towedDecoy : null;
+            if (d == null || !d.GetDeployed()) return;
+            try
+            {
+                DotModCustomLineRenderer lr = Traverse.Create(d).Field("lineRenderer").GetValue<DotModCustomLineRenderer>();
+                if (lr == null) return;
+                List<Vector3> pts = Traverse.Create(lr).Field("points").GetValue<List<Vector3>>();
+                if (pts == null || pts.Count < 2) return;
+                if (Vector3.Distance(pts[0], target) < FollowSnapUnits) return;
+                Vector3 near = pts[pts.Count - 1];
+                int n = pts.Count;
+                for (int k = 0; k < n; k++) pts[k] = Vector3.Lerp(target, near, k / (float)(n - 1));
+                if (lr.trailObject != null) lr.trailObject.transform.position = target;
+                if (Time.time - _followLogAt > 10f)
+                {
+                    _followLogAt = Time.time;
+                    Duel.Log("~" + (Duel.Opps.Count > 1 ? o.Label + "'s" : "Opponent's") + " towed decoy moved to where its owner has it (was off by more than 30 yd)");
+                }
+            }
+            catch (System.Exception ex) { if (Time.time - _followLogAt > 10f) { _followLogAt = Time.time; Duel.Log("~Towed decoy follow failed: " + ex.Message); } }
+        }
+        static float _followLogAt = -100f;
+
         /// <summary>True while Apply changes a puppet's decoy (DotMod's own local checks may not).</summary>
         public static bool Applying;
         static float _diagAt;
@@ -474,5 +524,26 @@ namespace ColdWatersMP
                 if (icon.shipRectTransform != null) icon.shipRectTransform.localScale = new Vector3(Scale, Scale, 1f);
             }
             catch (System.Exception ex) { Duel.Log("~Towed decoy icon change failed: " + ex.Message); }
+        }
+    }
+    /// <summary>DotMod's English message log has no line for "TowedDecoyUnavaliable" (DotModTowedDecoy.SetDeployed: the
+    /// speed is not at least 3 kt inside the decoy's towing limits), so the raw key was shown (Raf, 29 Nov). Supply it
+    /// when the dictionary has nothing for it (DotMod's files stay untouched; a translation that has the line wins).</summary>
+    [HarmonyPatch(typeof(LanguageManager), "GetDictionaryString", new System.Type[] { typeof(Dictionary<string, string>), typeof(string) })]
+    static class Patch_TowedDecoyUnavailableText
+    {
+        static void Postfix(string lookupValue, ref string __result)
+        {
+            if (lookupValue != "TowedDecoyUnavaliable") return;
+            if (!string.IsNullOrEmpty(__result) && __result != lookupValue) return;
+            float max = 22f, min = -2f;
+            try
+            {
+                Vessel own = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+                if (own != null && own.databaseshipdata != null) { max = own.databaseshipdata.towedDecoyMaxSpeed; min = own.databaseshipdata.towedDecoyMinSpeed; }
+            }
+            catch (System.Exception) { }
+            int hi = Mathf.FloorToInt(max - 3f), lo = Mathf.CeilToInt(min + 3f);
+            __result = "Conn, torpedo room: unable, the towed decoy can only be handled between " + Mathf.Max(0, lo) + " and " + hi + " knots";
         }
     }}
