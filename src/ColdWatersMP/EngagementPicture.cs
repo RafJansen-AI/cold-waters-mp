@@ -21,7 +21,10 @@ namespace ColdWatersMP
             Color[] px = new Color[W * H];
             for (int i = 0; i < px.Length; i++) px[i] = Clear;
             t.SetPixels(px);
-            if (engagement == 1) Ambush(t); else Meeting(t);
+            if (engagement == 1) Ambush(t);
+            else if (engagement == 2) Pursuit(t);
+            else if (engagement == 3) Barrier(t);
+            else Meeting(t);
             t.Apply();
             _cache[engagement] = t;
             return t;
@@ -29,9 +32,46 @@ namespace ColdWatersMP
 
         public static string Caption(int engagement)
         {
-            return engagement == 1
-                ? "Red sails in formation; each blue vessel waits on its flanks (between Range from and Range to), heading in."
-                : "Red starts where the mission puts the host; blue starts in the range band off red's bow, heading towards it.";
+            switch (engagement)
+            {
+                case 1: return "Red sails in formation; each blue vessel waits on its flanks (between Range from and Range to), heading in.";
+                case 2: return "Red sails in formation; blue starts astern of it, in its baffles (between Range from and Range to), on about the same course.";
+                case 3: return "Red sails in formation; blue waits in a line across red's course ahead (Range from-Range to ahead, 3 nm apart), patrolling along the line.";
+                default: return "Red starts where the mission puts the host; blue starts in the range band off red's bow, heading towards it.";
+            }
+        }
+
+        static void Formation(Texture2D t, float cx, float cy, float course)
+        {
+            Vector2 fwd = Dir(course), right = Dir(course - 90f);
+            Vector2 c = new Vector2(cx, cy);
+            Vector2[] spots = { c, c - fwd * 12f + right * 12f, c - fwd * 12f - right * 12f };
+            foreach (Vector2 s in spots) Arrow(t, s.x, s.y, course, 11f, Red);
+        }
+
+        // Pursuit: A's formation in the upper part heading up; B in a band astern (30 deg either side of the wake), same course.
+        static void Pursuit(Texture2D t)
+        {
+            float cx = W / 2f, cy = H - 34f;
+            Formation(t, cx, cy, 90f);
+            Band(t, cx, cy, 58f, 88f, 270f - 30f, 270f + 30f, Blue);
+            Arrow(t, cx - 14f, cy - 70f, 90f + 8f, 13f, Blue);
+            Arrow(t, cx + 16f, cy - 76f, 90f - 6f, 13f, Blue);
+        }
+
+        // Barrier: A's formation at the bottom heading up; B in a line across its course ahead, patrolling sideways.
+        static void Barrier(Texture2D t)
+        {
+            float cx = W / 2f, cy = 26f, ly = H - 22f;
+            Formation(t, cx, cy, 90f);
+            // the line: a thin band across the course
+            Line(t, 28f, ly - 9f, W - 28f, ly - 9f, Blue);
+            Line(t, 28f, ly + 9f, W - 28f, ly + 9f, Blue);
+            Line(t, 28f, ly - 9f, 28f, ly + 9f, Blue);
+            Line(t, W - 28f, ly - 9f, W - 28f, ly + 9f, Blue);
+            Arrow(t, cx - 50f, ly, 0f, 14f, Blue);
+            Arrow(t, cx, ly, 180f, 14f, Blue);
+            Arrow(t, cx + 50f, ly, 0f, 14f, Blue);
         }
 
         // Meeting: A at the bottom heading up; B somewhere in the band 60 deg either side of A's bow, heading down.

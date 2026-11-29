@@ -1,4 +1,4 @@
-// Cold Waters MP - BepInEx entry point, config and debug overlay. C# 5 / .NET 3.5.
+﻿// Cold Waters MP - BepInEx entry point, config and debug overlay. C# 5 / .NET 3.5.
 using System.Collections.Generic;
 using System.IO;
 using BepInEx;
@@ -66,8 +66,8 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
-            _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other scattered in the range ring round it)");
-            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush: who sails in formation: 0 = the surface ships, 1 = the host's side, 2 = the other side");
+            _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
+            _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: who sails in formation: 0 = the surface ships, 1 = the host's side, 2 = the other side");
             LoadMatchSettings();
             _overlayCfg = Config.Bind("Display", "Overlay", 1, "0 = full (testing), 1 = compact one-liner, 2 = off. Ctrl+F9 cycles.");
             Duel.RangeMinNm = _rangeMin.Value; Duel.RangeMaxNm = _rangeMax.Value;
@@ -186,7 +186,7 @@ namespace ColdWatersMP
             Match.Duct = _duct.Value; Match.TimeChoice = _time.Value; Match.AmbientChoice = Mathf.Clamp(_ambient.Value, 0, Match.AmbientChoices);
             Match.HostPauseBoth = _pauseBoth.Value; Match.HostAllowTC = _allowTC.Value; Match.HostReducedVisibility = _reducedVis.Value;
             Ambient.HostLevel = (Ambient.Level)Mathf.Clamp(_traffic.Value, 0, 4);
-            Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, 1);
+            Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 2);
         }
 
@@ -348,8 +348,8 @@ namespace ColdWatersMP
             // Start range band, in the game's units (kyd, or km with the metric option); stored in nm. The actual
             // range is random inside the band and not shown to anyone.
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
-            Duel.Engagement = Stepper("Engagement", Duel.Engagement, 2, Duel.EngagementNames[Duel.Engagement]);
-            if (Duel.Engagement == 1)
+            Duel.Engagement = Stepper("Engagement", Duel.Engagement, Duel.EngagementNames.Length, Duel.EngagementNames[Duel.Engagement]);
+            if (Duel.Engagement >= 1)
                 Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 3, Duel.AmbushFormationNames[Duel.AmbushFormation]);
             Texture2D pic = null;
             try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }

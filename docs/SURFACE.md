@@ -450,3 +450,8 @@ spot on the formation's flanks (within 45 deg of either beam, the flanks in turn
 nothing new. Untested in game (a self-test hung a copy at the menu, my window restore, not this code).
 
 The host window shows a small sketch of the chosen engagement type (EngagementPicture.cs; red A, blue B, bands, start courses). Seen working 29 Nov.
+**Pursuit and Barrier** (Raf, 29 Nov), same "In formation" choice as Ambush: in **Pursuit** the other side starts
+astern of the formation, inside 30 deg of its wake (its baffles), at a range from the band, on about the same course
+(within 20 deg). In **Barrier** it waits in a line across the formation's course, a range from the band ahead, 3 nm
+apart (line centre shifted up to 1.5 nm off the track), each patrolling along the line (course +-90, within 20 deg).
+Sketches for both seen in the host window; placement not yet run in a match.
