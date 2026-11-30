@@ -39,6 +39,9 @@ namespace ColdWatersMP
         public static bool HostAllowTC = true;     // host setting: time compression by mutual agreement
         public static bool HostReducedVisibility = true; // host setting: DotMod's Reduced Visibility (denser underwater fog) for both
         static bool _matchReducedVis = true, _clientReducedVis = true;
+        public static bool HostSecondChance = true; // host setting: DotMod's second chance (a player ship under 3% damage survives a sinking hit at 90-99%)
+        static bool _matchSecondChance = true, _clientSecondChance = true;
+        public static bool SecondChance { get { return Duel.Session != null && !Duel.Session.IsHost ? _clientSecondChance : _matchSecondChance; } }
         static bool _haveSavedFog, _savedFogAlt, _savedDevFog, _visInForce;
 
         /// <summary>Both games use the host's underwater visibility for the match (clearer water is an advantage).
@@ -178,7 +181,8 @@ namespace ColdWatersMP
             ClearHazards(d);
             _lastSent = Take(d);
             _lastSentSeq = ++_sentSeq;
-            _matchPauseBoth = HostPauseBoth; _matchAllowTC = HostAllowTC; _matchReducedVis = HostReducedVisibility;
+            _matchPauseBoth = HostPauseBoth; _matchAllowTC = HostAllowTC; _matchReducedVis = HostReducedVisibility; _matchSecondChance = HostSecondChance;
+            Duel.Log("Second chance for player ships this match: " + (_matchSecondChance ? "on" : "off") + " (host's setting)");
             _matchAmbient = Conditions == CondMode.Custom && AmbientChoice > 0 ? AmbientDb(AmbientChoice) : -1f;
             AmbientInForce = _matchAmbient;
             ApplyVisibility(_matchReducedVis);
@@ -195,7 +199,7 @@ namespace ColdWatersMP
         static void SendLast()
         {
             Snapshot s = _lastSent; int seq = _lastSentSeq;
-            bool pause = _matchPauseBoth, tc = _matchAllowTC, vis = _matchReducedVis; float amb = _matchAmbient;
+            bool pause = _matchPauseBoth, tc = _matchAllowTC, vis = _matchReducedVis, second = _matchSecondChance; float amb = _matchAmbient;
             Dictionary<string, float> diff = OptionsManager.difficultySettings != null ? new Dictionary<string, float>(OptionsManager.difficultySettings) : new Dictionary<string, float>();
             Duel.Session.SendGame(G_MATCH, w =>
             {
@@ -204,6 +208,7 @@ namespace ColdWatersMP
                 foreach (KeyValuePair<string, float> kv in diff) { w.Write(kv.Key); w.Write(kv.Value); }
                 Ambient.Write(w);
                 w.Write(amb);
+                w.Write(second);
             }, true);
             LastSummary = Describe(s);
             Duel.Log("Match sent: " + LastSummary);
@@ -218,6 +223,7 @@ namespace ColdWatersMP
             ApplyHostDifficulty();
             ApplyVisibility(_clientReducedVis);
             AmbientInForce = _clientAmbient;
+            Duel.Log("Second chance for player ships this match: " + (_clientSecondChance ? "on" : "off") + " (host's setting)");
             LastSummary = Describe(_host);
             Duel.Log("Match applied from host: " + LastSummary);
         }
@@ -306,7 +312,9 @@ namespace ColdWatersMP
             Ambient.Read(r, !Duel.Session.IsHost);
             float amb = r.ReadSingle();
             if (amb > 200f) throw new System.IO.IOException("bad match message");
+            bool second = r.ReadBoolean();
             if (Duel.Session.IsHost) return true; // only the host decides
+            _clientSecondChance = second;
             _hostDifficulty = diff;
             _clientPauseBoth = pause; _clientAllowTC = tc; _clientReducedVis = vis; _clientAmbient = amb;
             _host = s; _hostSeq = seq; _haveHostMatch = true;
@@ -401,6 +409,37 @@ namespace ColdWatersMP
 
 namespace ColdWatersMP
 {
+    /// <summary>DotMod's second chance (Compartment.OnTriggerEnter): a player surface ship with under 3% damage
+    /// before a hit that would sink it is set to 90-99% instead. The hit is decided in the target's game, so each
+    /// game applies the host's setting to its own ship. Off: the 0.03 threshold becomes -1 (never true).
+    /// Single player and matches with the setting on keep DotMod's 0.03.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(Compartment), "OnTriggerEnter")]
+    static class Patch_Compartment_SecondChance
+    {
+        static IEnumerable<HarmonyLib.CodeInstruction> Transpiler(IEnumerable<HarmonyLib.CodeInstruction> code)
+        {
+            int swapped = 0;
+            foreach (HarmonyLib.CodeInstruction c in code)
+            {
+                if (swapped == 0 && c.opcode == System.Reflection.Emit.OpCodes.Ldc_R4 && c.operand is float && (float)c.operand == 0.03f)
+                {
+                    c.opcode = System.Reflection.Emit.OpCodes.Call;
+                    c.operand = HarmonyLib.AccessTools.Method(typeof(Patch_Compartment_SecondChance), "Threshold");
+                    swapped++;
+                }
+                yield return c;
+            }
+            Duel.Log("~Second chance patch: " + (swapped == 1 ? "in place" : "NOT FOUND (the setting has no effect)"));
+        }
+
+        static float Threshold()
+        {
+            if (Duel.InDuel && Duel.Session != null && Duel.Session.State == SessionState.Ready && !Match.SecondChance)
+                return -1f;
+            return 0.03f;
+        }
+    }
+
     [HarmonyLib.HarmonyPatch(typeof(SensorManager), "InitialiseOceanCharacteristics")]
     static class Patch_InitialiseOcean_Ambient
     {
