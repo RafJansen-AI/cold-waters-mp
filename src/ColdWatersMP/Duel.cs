@@ -1001,7 +1001,7 @@ namespace ColdWatersMP
             if (alive.Count > 1) return;
             string what;
             if (alive.Count == 0) what = InGame.Count == 1 ? "DRAW: both vessels lost" : "DRAW: every vessel lost";
-            else if (alive.Contains(mine)) what = InGame.Count == 1 ? "VICTORY: the opponent's " + InGame[0].ClassName + " is sinking" : (_ownSunk ? "VICTORY for your side (your vessel was lost)" : "VICTORY: last side afloat");
+            else if (alive.Contains(mine)) what = InGame.Count == 1 ? (InGame[0].Sunk ? "VICTORY: the opponent's " + InGame[0].ClassName + " is sinking" : "VICTORY: the opponent left the match") :(_ownSunk ? "VICTORY for your side (your vessel was lost)" : "VICTORY: last side afloat");
             else what = InGame.Count == 1 ? "DEFEAT: your vessel is sinking" : "DEFEAT: your side is out";
             if (_resultFinal && Result.StartsWith(what)) return;
             _resultFinal = true;
