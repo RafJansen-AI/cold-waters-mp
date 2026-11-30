@@ -75,7 +75,7 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
-            _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub; false = the game's damage (warhead / 4)");
+            _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub (Elite difficulty: 51%, two hits); false = the game's damage (warhead / 4)");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
             _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: which team sails in formation: 0 = team A, 1 = team B");
@@ -444,7 +444,7 @@ namespace ColdWatersMP
             Match.HostAllowTC = Stepper("Time compr.", Match.HostAllowTC ? 1 : 0, 2, Match.HostAllowTC ? "When both ask" : "Off") == 1;
             Match.HostReducedVisibility = Stepper("Visibility", Match.HostReducedVisibility ? 1 : 0, 2, Match.HostReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off") == 1;
             Match.HostSecondChance = Stepper("Ships", Match.HostSecondChance ? 1 : 0, 2, Match.HostSecondChance ? "Second chance (no one-shot)" : "Can be one-shot") == 1;
-            Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub" : "Game damage") == 1;
+            Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage") == 1;
             Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
             if (pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits || tl != Ambient.HostLevel) rangeBefore = -1f; // force a save
             GUILayout.Label("Difficulty: yours (set it in the game options); the client uses it too. Contact noise is not scaled by difficulty in duels.");

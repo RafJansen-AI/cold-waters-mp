@@ -448,7 +448,7 @@ namespace ColdWatersMP
                 + "; three-hit patch: " + (floored == 1 ? "in place" : "NOT FOUND (the setting has no effect)"));
         }
 
-        /// <summary>A direct torpedo hit on a submarine does at least 34% of its hull points in a match with the
+        /// <summary>A torpedo hit on a submarine (tube, ship, helicopter or rocket payload) does at least 34% (Elite: 51%) of its hull points in a match with the
         /// host's three-hit setting on, so three hits sink any sub (the game's own damage, warhead / 4, is often
         /// under 20% on a big sub). A heavier hit keeps its own damage.</summary>
         static float TorpedoFloor(float damage, Compartment comp, bool torpedo)
@@ -458,13 +458,22 @@ namespace ColdWatersMP
                 if (!torpedo || damage <= 0f || !Duel.InDuel || Duel.Session == null || Duel.Session.State != SessionState.Ready || !Match.ThreeHits) return damage;
                 Vessel v = comp != null ? comp.activeVessel : null;
                 if (v == null || v.damagesystem == null || v.databaseshipdata == null || v.databaseshipdata.shipType != "SUBMARINE") return damage;
-                float floor = v.damagesystem.shipTotalDamagePoints * 0.34f;
+                bool elite = IsElite();
+                float floor = v.damagesystem.shipTotalDamagePoints * (elite ? 0.51f : 0.34f);
                 if (damage >= floor) return damage;
                 Duel.Log("Torpedo hit on " + v.databaseshipdata.shipPrefabName + ": " + damage.ToString("0.0") + " of " + v.damagesystem.shipTotalDamagePoints.ToString("0")
-                    + " hull points raised to " + floor.ToString("0.0") + " (three hits sink any sub)");
+                    + " hull points raised to " + floor.ToString("0.0") + (elite ? " (Elite: two hits sink any sub)" : " (three hits sink any sub)"));
                 return floor;
             }
             catch (System.Exception) { return damage; }
+        }
+
+        /// <summary>Elite difficulty: PlayerHullPoints 0.75 (Easy 3, Normal 1.5, Hard 1; DotMod config). In a match every
+        /// game uses the host's difficulty values, so both sides agree.</summary>
+        static bool IsElite()
+        {
+            float hp;
+            return OptionsManager.difficultySettings != null && OptionsManager.difficultySettings.TryGetValue("PlayerHullPoints", out hp) && hp <= 0.751f;
         }
 
         static float Threshold()
