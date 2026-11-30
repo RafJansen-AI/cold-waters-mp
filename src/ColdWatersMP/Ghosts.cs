@@ -560,7 +560,7 @@ namespace ColdWatersMP
         // Only drawing changes: hits, noise and the opponent's game are untouched. The vessel's own renderers are switched
         // off and a mesh-only copy of the decoy weapon's model rides at its position.
 
-        class Look { public Vessel V; public GameObject Proxy; public readonly List<Renderer> Hidden = new List<Renderer>(); public readonly List<bool> Was = new List<bool>(); public float NextScan; }
+        class Look { public Vessel V; public GameObject Proxy; public float MinCam = -1f; public readonly List<Renderer> Hidden = new List<Renderer>(); public readonly List<bool> Was = new List<bool>(); public float NextScan; }
         static readonly Dictionary<int, Look> _looks = new Dictionary<int, Look>();
 
         static DatabaseWeaponData DecoyWeaponFor(int i, Vessel v)
@@ -663,7 +663,7 @@ namespace ColdWatersMP
             {
                 l = new Look { V = v };
                 DatabaseWeaponData wd = DecoyWeaponFor(i, v);
-                if (wd != null) l.Proxy = BuildProxy(wd.weaponObject, wd);
+                if (wd != null) { l.Proxy = BuildProxy(wd.weaponObject, wd); l.MinCam = wd.minCameraDistance; }
                 if (l.Proxy == null) Duel.Log("~Decoy look: no decoy model for contact " + i + ", only the map changes");
                 _looks[i] = l;
             }
@@ -680,6 +680,15 @@ namespace ColdWatersMP
             if (l.Proxy.activeSelf != shown) l.Proxy.SetActive(shown);
             l.Proxy.transform.position = v.transform.position;
             l.Proxy.transform.rotation = v.transform.rotation;
+            // The camera's closest zoom comes from the sub's data (set when the camera switches to it); a decoy-sized
+            // model needs the decoy weapon's, as for a real torpedo (Raf, 30 Nov).
+            if (shown && l.MinCam > 0f && OnCamera(v) && ManualCameraZoom.minDistance != l.MinCam) ManualCameraZoom.minDistance = l.MinCam;
+        }
+
+        static bool OnCamera(Vessel v)
+        {
+            Transform t = ManualCameraZoom.target;
+            return t != null && v != null && (t == v.transform || t.IsChildOf(v.transform));
         }
 
         static void RemoveLook(int i)
@@ -689,6 +698,7 @@ namespace ColdWatersMP
             _looks.Remove(i);
             for (int k = 0; k < l.Hidden.Count; k++) if (l.Hidden[k] != null) l.Hidden[k].enabled = l.Was[k];
             if (l.Proxy != null) Object.Destroy(l.Proxy);
+            if (l.MinCam > 0f && OnCamera(l.V) && l.V.databaseshipdata != null) ManualCameraZoom.minDistance = l.V.databaseshipdata.minCameraDistance;
         }
 
         // A small text button "DECOY" on the ID book page, left of the four class icons (own / merchant / warship / sub)
