@@ -581,7 +581,8 @@ namespace ColdWatersMP
             GameObject root = new GameObject("CWMP_DecoyModel");
             root.layer = prefab.layer;
             root.transform.localScale = pr.lossyScale;
-            int parts = 0;
+            int parts = 0, spinning = 0;
+            Dictionary<RotateTorpedoProp, Transform> pivots = new Dictionary<RotateTorpedoProp, Transform>();
             foreach (MeshFilter mf in prefab.GetComponentsInChildren<MeshFilter>(true))
             {
                 MeshRenderer src = mf.GetComponent<MeshRenderer>();
@@ -596,8 +597,28 @@ namespace ColdWatersMP
                 part.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
                 part.AddComponent<MeshRenderer>().sharedMaterials = src.sharedMaterials;
                 parts++;
+                // Propellers: the game spins them with RotateTorpedoProp (Update, about the prop's own up axis) on the
+                // prop or a parent of its mesh. A mesh-only copy had none, so the other player saw still props (Discord, 28 Nov).
+                RotateTorpedoProp spin = null;
+                for (Transform up = mf.transform; up != null && spin == null; up = up == pr ? null : up.parent) spin = up.GetComponent<RotateTorpedoProp>();
+                if (spin != null)
+                {
+                    Transform pivot;
+                    if (!pivots.TryGetValue(spin, out pivot))
+                    {
+                        GameObject p = new GameObject("prop");
+                        p.layer = mf.gameObject.layer;
+                        p.transform.SetParent(root.transform, false);
+                        p.transform.localPosition = pr.InverseTransformPoint(spin.transform.position);
+                        p.transform.localRotation = Quaternion.Inverse(pr.rotation) * spin.transform.rotation;
+                        p.AddComponent<RotateTorpedoProp>().speed = spin.speed;
+                        pivot = p.transform; pivots[spin] = pivot; spinning++;
+                    }
+                    part.transform.SetParent(pivot, true); // keep the pose just set, now turning with the pivot
+                }
             }
             if (parts == 0) { Object.Destroy(root); return null; }
+            Duel.Log("~Decoy look: model with " + parts + " part(s), " + spinning + " spinning prop(s)");
             AddJet(root, prefab, wd);
             return root;
         }
