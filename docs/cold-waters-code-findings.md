@@ -104,5 +104,13 @@ Example: Mk48 (DotMod warhead 550) on a fresh player Kresta II: 275 points, abou
 5-10 rolls of flooding/fire (explosion 10%) in the hit compartment; each system located there 50% knocked out. With
 two systems in that compartment, a 25% chance that neither goes.
 
+Correction (30 Nov): the +18 comes after both halvings and only for warheads under 121 (lightweight torpedoes);
+V_3 in the IL is "direct torpedo hit", V_6 the hit's damage (used for the hull and the subsystem chance).
+Example: Mk46 (warhead 70) on a player Charlie II (5350 t: 183 x 0.5 = 91.5 points at PlayerHullPoints 1):
+17.5 points, about 19% per hit; in single player the player's own Mk46 would do 35.5 (39%).
+
+Mod host settings (30 Nov, dev): `SecondChance` (off: the 0.03 threshold becomes -1) and `ThreeHitsSinkSub`
+(a direct torpedo hit on a submarine does at least 34% of its hull points); both by transpiler on OnTriggerEnter.
+
 Stock 1.15g has no player surface ships. DotMod adds the surface-ship parts (1.35, /2.2, halved flooding, second
 chance, reactor protection, changes in ApplyFire/ApplyExplosion/ApplyFlooding). `GetNumberOfHits` is unchanged.

@@ -33,7 +33,7 @@ namespace ColdWatersMP
         ConfigEntry<int> _overlayCfg;
         ConfigEntry<int> _cond, _weather, _sea, _layer, _duct, _time, _ambient;
         ConfigEntry<bool> _pauseBoth, _allowTC;
-        ConfigEntry<bool> _reducedVis, _secondChance;
+        ConfigEntry<bool> _reducedVis, _secondChance, _threeHits;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
@@ -75,6 +75,7 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
+            _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub; false = the game's damage (warhead / 4)");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
             _ambushFormation = Config.Bind("Match", "AmbushFormation", 0, "Host, ambush/pursuit/barrier: which team sails in formation: 0 = team A, 1 = team B");
@@ -227,7 +228,7 @@ namespace ColdWatersMP
             Match.Conditions = (Match.CondMode)Mathf.Clamp(_cond.Value, 0, 2);
             Match.Weather = _weather.Value; Match.SeaState = _sea.Value; Match.Layer = _layer.Value;
             Match.Duct = _duct.Value; Match.TimeChoice = _time.Value; Match.AmbientChoice = Mathf.Clamp(_ambient.Value, 0, Match.AmbientChoices);
-            Match.HostPauseBoth = _pauseBoth.Value; Match.HostAllowTC = _allowTC.Value; Match.HostReducedVisibility = _reducedVis.Value; Match.HostSecondChance = _secondChance.Value;
+            Match.HostPauseBoth = _pauseBoth.Value; Match.HostAllowTC = _allowTC.Value; Match.HostReducedVisibility = _reducedVis.Value; Match.HostSecondChance = _secondChance.Value; Match.HostThreeHits = _threeHits.Value;
             Ambient.HostLevel = (Ambient.Level)Mathf.Clamp(_traffic.Value, 0, 4);
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
@@ -238,7 +239,7 @@ namespace ColdWatersMP
             _cond.Value = (int)Match.Conditions; _weather.Value = Match.Weather; _sea.Value = Match.SeaState;
             _layer.Value = Match.Layer; _duct.Value = Match.Duct; _time.Value = Match.TimeChoice; _ambient.Value = Match.AmbientChoice;
             _rangeMin.Value = Duel.RangeMinNm; _rangeMax.Value = Duel.RangeMaxNm;
-            _pauseBoth.Value = Match.HostPauseBoth; _allowTC.Value = Match.HostAllowTC; _reducedVis.Value = Match.HostReducedVisibility; _secondChance.Value = Match.HostSecondChance;
+            _pauseBoth.Value = Match.HostPauseBoth; _allowTC.Value = Match.HostAllowTC; _reducedVis.Value = Match.HostReducedVisibility; _secondChance.Value = Match.HostSecondChance; _threeHits.Value = Match.HostThreeHits;
             _traffic.Value = (int)Ambient.HostLevel;
             _engagement.Value = Duel.Engagement; _ambushFormation.Value = Duel.AmbushFormation;
         }
@@ -381,7 +382,7 @@ namespace ColdWatersMP
                 GUILayout.Label("The host picks the map and conditions.");
                 GUILayout.Label(Match.HaveHostMatch ? "Host's match: " + Match.LastSummary : "Nothing from the host yet: it arrives when the host starts its mission.");
                 GUILayout.Label("Pick any mission and your sub or ship as usual; the host's map replaces your mission's.");
-                if (Match.HaveHostMatch) GUILayout.Label("Pause: " + (Match.PauseBoth ? "Esc pauses both" : "blocked") + ". Time compression: " + (Match.TimeCompressionAllowed ? "when both ask" : "off") + ". Reduced Visibility: " + (Match.ReducedVisibility ? "on" : "off") + ". Second chance: " + (Match.SecondChance ? "on" : "off") + ".");
+                if (Match.HaveHostMatch) GUILayout.Label("Pause: " + (Match.PauseBoth ? "Esc pauses both" : "blocked") + ". Time compression: " + (Match.TimeCompressionAllowed ? "when both ask" : "off") + ". Reduced Visibility: " + (Match.ReducedVisibility ? "on" : "off") + ". Second chance: " + (Match.SecondChance ? "on" : "off") + ". Three torpedo hits sink a sub: " + (Match.ThreeHits ? "on" : "off") + ".");
                 return;
             }
             GUILayout.Label("Map: the single mission you start (its ships are removed).");
@@ -438,13 +439,14 @@ namespace ColdWatersMP
             int nhi = Stepper("Range to", hi - 1, 50, hi + unit) + 1;
             if (nlo != lo) { Duel.RangeMinNm = nlo / perNm; if (Duel.RangeMaxNm < Duel.RangeMinNm) Duel.RangeMaxNm = Duel.RangeMinNm; }
             if (nhi != hi) { Duel.RangeMaxNm = nhi / perNm; if (Duel.RangeMinNm > Duel.RangeMaxNm) Duel.RangeMinNm = Duel.RangeMaxNm; }
-            bool pb = Match.HostPauseBoth, tc = Match.HostAllowTC, rv = Match.HostReducedVisibility, sc = Match.HostSecondChance; Ambient.Level tl = Ambient.HostLevel;
+            bool pb = Match.HostPauseBoth, tc = Match.HostAllowTC, rv = Match.HostReducedVisibility, sc = Match.HostSecondChance, th = Match.HostThreeHits; Ambient.Level tl = Ambient.HostLevel;
             Match.HostPauseBoth = Stepper("Pause", Match.HostPauseBoth ? 1 : 0, 2, Match.HostPauseBoth ? "Esc pauses both" : "Blocked") == 1;
             Match.HostAllowTC = Stepper("Time compr.", Match.HostAllowTC ? 1 : 0, 2, Match.HostAllowTC ? "When both ask" : "Off") == 1;
             Match.HostReducedVisibility = Stepper("Visibility", Match.HostReducedVisibility ? 1 : 0, 2, Match.HostReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off") == 1;
             Match.HostSecondChance = Stepper("Ships", Match.HostSecondChance ? 1 : 0, 2, Match.HostSecondChance ? "Second chance (no one-shot)" : "Can be one-shot") == 1;
+            Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub" : "Game damage") == 1;
             Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
-            if (pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || tl != Ambient.HostLevel) rangeBefore = -1f; // force a save
+            if (pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits || tl != Ambient.HostLevel) rangeBefore = -1f; // force a save
             GUILayout.Label("Difficulty: yours (set it in the game options); the client uses it too. Contact noise is not scaled by difficulty in duels.");
             GUILayout.Label("Settings apply from the next mission start.");
             if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);

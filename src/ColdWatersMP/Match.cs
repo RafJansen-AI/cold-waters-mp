@@ -41,6 +41,9 @@ namespace ColdWatersMP
         static bool _matchReducedVis = true, _clientReducedVis = true;
         public static bool HostSecondChance = true; // host setting: DotMod's second chance (a player ship under 3% damage survives a sinking hit at 90-99%)
         static bool _matchSecondChance = true, _clientSecondChance = true;
+        public static bool HostThreeHits = true; // host setting: a torpedo hit on a sub does at least 34% of its hull points (three hits sink any sub)
+        static bool _matchThreeHits = true, _clientThreeHits = true;
+        public static bool ThreeHits { get { return Duel.Session != null && !Duel.Session.IsHost ? _clientThreeHits : _matchThreeHits; } }
         public static bool SecondChance { get { return Duel.Session != null && !Duel.Session.IsHost ? _clientSecondChance : _matchSecondChance; } }
         static bool _haveSavedFog, _savedFogAlt, _savedDevFog, _visInForce;
 
@@ -181,8 +184,8 @@ namespace ColdWatersMP
             ClearHazards(d);
             _lastSent = Take(d);
             _lastSentSeq = ++_sentSeq;
-            _matchPauseBoth = HostPauseBoth; _matchAllowTC = HostAllowTC; _matchReducedVis = HostReducedVisibility; _matchSecondChance = HostSecondChance;
-            Duel.Log("Second chance for player ships this match: " + (_matchSecondChance ? "on" : "off") + " (host's setting)");
+            _matchPauseBoth = HostPauseBoth; _matchAllowTC = HostAllowTC; _matchReducedVis = HostReducedVisibility; _matchSecondChance = HostSecondChance; _matchThreeHits = HostThreeHits;
+            Duel.Log("Second chance for player ships this match: " + (_matchSecondChance ? "on" : "off") + "; three torpedo hits sink any sub: " + (_matchThreeHits ? "on" : "off") + " (host's settings)");
             _matchAmbient = Conditions == CondMode.Custom && AmbientChoice > 0 ? AmbientDb(AmbientChoice) : -1f;
             AmbientInForce = _matchAmbient;
             ApplyVisibility(_matchReducedVis);
@@ -199,7 +202,7 @@ namespace ColdWatersMP
         static void SendLast()
         {
             Snapshot s = _lastSent; int seq = _lastSentSeq;
-            bool pause = _matchPauseBoth, tc = _matchAllowTC, vis = _matchReducedVis, second = _matchSecondChance; float amb = _matchAmbient;
+            bool pause = _matchPauseBoth, tc = _matchAllowTC, vis = _matchReducedVis, second = _matchSecondChance, three = _matchThreeHits; float amb = _matchAmbient;
             Dictionary<string, float> diff = OptionsManager.difficultySettings != null ? new Dictionary<string, float>(OptionsManager.difficultySettings) : new Dictionary<string, float>();
             Duel.Session.SendGame(G_MATCH, w =>
             {
@@ -208,7 +211,7 @@ namespace ColdWatersMP
                 foreach (KeyValuePair<string, float> kv in diff) { w.Write(kv.Key); w.Write(kv.Value); }
                 Ambient.Write(w);
                 w.Write(amb);
-                w.Write(second);
+                w.Write(second); w.Write(three);
             }, true);
             LastSummary = Describe(s);
             Duel.Log("Match sent: " + LastSummary);
@@ -223,7 +226,7 @@ namespace ColdWatersMP
             ApplyHostDifficulty();
             ApplyVisibility(_clientReducedVis);
             AmbientInForce = _clientAmbient;
-            Duel.Log("Second chance for player ships this match: " + (_clientSecondChance ? "on" : "off") + " (host's setting)");
+            Duel.Log("Second chance for player ships this match: " + (_clientSecondChance ? "on" : "off") + "; three torpedo hits sink any sub: " + (_clientThreeHits ? "on" : "off") + " (host's settings)");
             LastSummary = Describe(_host);
             Duel.Log("Match applied from host: " + LastSummary);
         }
@@ -312,9 +315,9 @@ namespace ColdWatersMP
             Ambient.Read(r, !Duel.Session.IsHost);
             float amb = r.ReadSingle();
             if (amb > 200f) throw new System.IO.IOException("bad match message");
-            bool second = r.ReadBoolean();
+            bool second = r.ReadBoolean(), three = r.ReadBoolean();
             if (Duel.Session.IsHost) return true; // only the host decides
-            _clientSecondChance = second;
+            _clientSecondChance = second; _clientThreeHits = three;
             _hostDifficulty = diff;
             _clientPauseBoth = pause; _clientAllowTC = tc; _clientReducedVis = vis; _clientAmbient = amb;
             _host = s; _hostSeq = seq; _haveHostMatch = true;
@@ -418,9 +421,21 @@ namespace ColdWatersMP
     {
         static IEnumerable<HarmonyLib.CodeInstruction> Transpiler(IEnumerable<HarmonyLib.CodeInstruction> code)
         {
-            int swapped = 0;
+            int swapped = 0, floored = 0;
             foreach (HarmonyLib.CodeInstruction c in code)
             {
+                // `V_6 = V_0` (the hit's damage, used for the hull and the subsystem rolls): then V_6 = TorpedoFloor(V_6, this, V_3 torpedo hit).
+                if (floored == 0 && c.opcode == System.Reflection.Emit.OpCodes.Stloc_S && c.operand is System.Reflection.Emit.LocalBuilder && ((System.Reflection.Emit.LocalBuilder)c.operand).LocalIndex == 6)
+                {
+                    yield return c;
+                    yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Ldloc_S, c.operand);
+                    yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0);
+                    yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Ldloc_3);
+                    yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Call, HarmonyLib.AccessTools.Method(typeof(Patch_Compartment_SecondChance), "TorpedoFloor"));
+                    yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Stloc_S, c.operand);
+                    floored++;
+                    continue;
+                }
                 if (swapped == 0 && c.opcode == System.Reflection.Emit.OpCodes.Ldc_R4 && c.operand is float && (float)c.operand == 0.03f)
                 {
                     c.opcode = System.Reflection.Emit.OpCodes.Call;
@@ -429,7 +444,27 @@ namespace ColdWatersMP
                 }
                 yield return c;
             }
-            Duel.Log("~Second chance patch: " + (swapped == 1 ? "in place" : "NOT FOUND (the setting has no effect)"));
+            Duel.Log("~Second chance patch: " + (swapped == 1 ? "in place" : "NOT FOUND (the setting has no effect)")
+                + "; three-hit patch: " + (floored == 1 ? "in place" : "NOT FOUND (the setting has no effect)"));
+        }
+
+        /// <summary>A direct torpedo hit on a submarine does at least 34% of its hull points in a match with the
+        /// host's three-hit setting on, so three hits sink any sub (the game's own damage, warhead / 4, is often
+        /// under 20% on a big sub). A heavier hit keeps its own damage.</summary>
+        static float TorpedoFloor(float damage, Compartment comp, bool torpedo)
+        {
+            try
+            {
+                if (!torpedo || damage <= 0f || !Duel.InDuel || Duel.Session == null || Duel.Session.State != SessionState.Ready || !Match.ThreeHits) return damage;
+                Vessel v = comp != null ? comp.activeVessel : null;
+                if (v == null || v.damagesystem == null || v.databaseshipdata == null || v.databaseshipdata.shipType != "SUBMARINE") return damage;
+                float floor = v.damagesystem.shipTotalDamagePoints * 0.34f;
+                if (damage >= floor) return damage;
+                Duel.Log("Torpedo hit on " + v.databaseshipdata.shipPrefabName + ": " + damage.ToString("0.0") + " of " + v.damagesystem.shipTotalDamagePoints.ToString("0")
+                    + " hull points raised to " + floor.ToString("0.0") + " (three hits sink any sub)");
+                return floor;
+            }
+            catch (System.Exception) { return damage; }
         }
 
         static float Threshold()
