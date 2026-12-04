@@ -11,6 +11,16 @@ namespace ColdWatersMP
     public static class Holiday
     {
         public static bool Enabled = true;
+        /// <summary>Set while the game builds a preview model (vessel select, unit reference, campaign map): no decorations
+        /// there, they are a surprise for the mission (Raf, 4 Dec).</summary>
+        public static bool BuildingPreview;
+
+        static bool InMission(Vessel v)
+        {
+            if (GameDataManager.playervesselsonlevel != null) foreach (Vessel p in GameDataManager.playervesselsonlevel) if (p == v) return true;
+            if (GameDataManager.enemyvesselsonlevel != null) foreach (Vessel p in GameDataManager.enemyvesselsonlevel) if (p == v) return true;
+            return false;
+        }
 
         /// <summary>The window's "Holiday cheer?" switch: hats on or off at once on every Permit already built.</summary>
         public static void SetEnabled(bool on)
@@ -24,7 +34,7 @@ namespace ColdWatersMP
                 Transform holder = v.meshHolder != null ? v.meshHolder : v.transform;
                 Transform hat = holder.Find("CWMP santa hat"), lights = holder.Find("CWMP holiday lights");
                 if (!on) { if (hat != null) Object.Destroy(hat.gameObject); if (lights != null) Object.Destroy(lights.gameObject); }
-                else if (hat == null && lights == null) { try { MaybeHat(v.gameObject); } catch (System.Exception) { } }
+                else if (hat == null && lights == null && InMission(v)) { try { MaybeHat(v.gameObject); } catch (System.Exception) { } }
             }
         }
 
@@ -37,7 +47,7 @@ namespace ColdWatersMP
 
         public static void MaybeHat(GameObject go)
         {
-            if (!Enabled || !Season || go == null) return;
+            if (!Enabled || !Season || go == null || BuildingPreview) return;
             Vessel v = go.GetComponent<Vessel>();
             if (v == null || v.databaseshipdata == null || v.databaseshipdata.shipPrefabName == null) return;
             Transform holder = v.meshHolder != null ? v.meshHolder : go.transform;
@@ -90,8 +100,11 @@ namespace ColdWatersMP
             const float Tilt = 12f;
             float ring = r * 1.3f; // fur ring outer radius
             hat.transform.localRotation = Quaternion.Euler(-Tilt, 0f, 0f);
-            Vector3 front = hat.transform.localRotation * new Vector3(0f, -r * 0.28f, ring); // lowest front point of the ring
-            hat.transform.localPosition = top + new Vector3(0f, 0f, r * 0.3f) - new Vector3(0f, front.y, 0f);
+            // a little smaller, and narrower across so it fits the sail seen from ahead (Raf, 4 Dec)
+            Vector3 size = new Vector3(0.68f, 0.85f, 0.85f);
+            hat.transform.localScale = size;
+            Vector3 front = hat.transform.localRotation * Vector3.Scale(size, new Vector3(0f, -r * 0.28f, ring)); // lowest front point of the ring
+            hat.transform.localPosition = top + new Vector3(0f, 0f, r * 0.25f) - new Vector3(0f, front.y, 0f);
 
             Vector3 p0 = Vector3.zero, p1 = new Vector3(0f, 1.15f * 0.9f * k, 0f), p2 = new Vector3(0.5f * k, 0.72f * k, -0.55f * k); // tip back and off to the side
             Material red = null, white = null;
@@ -429,6 +442,20 @@ namespace ColdWatersMP
             for (int i = 0; i < _mats.Length; i++)
                 if (_mats[i] != null) _mats[i].color = i == _dim ? _base[i] * 0.25f : _base[i];
         }
+    }
+
+    [HarmonyPatch(typeof(LevelLoadManager), "BackgroundMuseumRender")]
+    static class Patch_Museum_NoDecorations
+    {
+        static void Prefix() { Holiday.BuildingPreview = true; }
+        static void Postfix() { Holiday.BuildingPreview = false; }
+    }
+
+    [HarmonyPatch(typeof(CampaignManager), "SetCampaignPrefab")]
+    static class Patch_CampaignPrefab_NoDecorations
+    {
+        static void Prefix() { Holiday.BuildingPreview = true; }
+        static void Postfix() { Holiday.BuildingPreview = false; }
     }
 
     [HarmonyPatch(typeof(Torpedo), "Update")]
