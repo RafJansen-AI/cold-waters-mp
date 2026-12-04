@@ -462,6 +462,7 @@ namespace ColdWatersMP
             else GUILayout.Label(Match.Conditions == Match.CondMode.Random ? "Weather, sea, layers and time are rolled at random, the same for every player."
                                                                             : "Weather, sea, layers and time come from the mission you start.");
             Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
+            Note("Neutral merchants and trawlers, run by the host's game and the same for everyone: extra noise and contacts to sort out. Fewer is lighter on the host.");
             GUILayout.Label("Settings apply from the next mission start.");
             if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);
         }
@@ -507,29 +508,96 @@ namespace ColdWatersMP
             int nlo = lo, nhi = hi;
             GUILayout.BeginHorizontal();
             GUILayout.Label("Range", GUILayout.Width(110));
-            if (GUILayout.Button("<", GUILayout.Width(28))) nlo = lo > 1 ? lo - 1 : 40;
-            GUILayout.Label(lo.ToString(), GUILayout.Width(34));
-            if (GUILayout.Button(">", GUILayout.Width(28))) nlo = lo < 40 ? lo + 1 : 1;
-            GUILayout.Label("to", GUILayout.Width(22));
-            if (GUILayout.Button("<", GUILayout.Width(28))) nhi = hi > 1 ? hi - 1 : 50;
-            GUILayout.Label(hi.ToString(), GUILayout.Width(34));
-            if (GUILayout.Button(">", GUILayout.Width(28))) nhi = hi < 50 ? hi + 1 : 1;
-            GUILayout.Label(unit.Trim());
+            Rect track = GUILayoutUtility.GetRect(230f, 22f, GUILayout.Width(230f), GUILayout.Height(22f));
+            RangeSlider(track, ref nlo, ref nhi, 1, 50);
+            GUILayout.Label("  " + nlo + (nhi != nlo ? " to " + nhi : "") + unit);
             GUILayout.EndHorizontal();
-            if (nlo != lo) { Duel.RangeMinNm = nlo / perNm; if (Duel.RangeMaxNm < Duel.RangeMinNm) Duel.RangeMaxNm = Duel.RangeMinNm; }
-            if (nhi != hi) { Duel.RangeMaxNm = nhi / perNm; if (Duel.RangeMinNm > Duel.RangeMaxNm) Duel.RangeMinNm = Duel.RangeMaxNm; }
+            if (nlo != lo) Duel.RangeMinNm = nlo / perNm;
+            if (nhi != hi) Duel.RangeMaxNm = nhi / perNm;
             GUILayout.Label("The start range is random inside this band and not shown to anyone.");
             return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation;
+        }
+
+        // ---------- a slider with two knobs (IMGUI in Unity 5.4 has none) ----------
+        static int _rangeDrag; // 0 none, 1 low knob, 2 high knob
+        static GUIStyle _noteStyle;
+
+        /// <summary>Two knobs on one track for an integer band lo..hi in [min, max]. Click or drag: the knob nearer the
+        /// mouse moves (the high one when they overlap and the mouse is right of them).</summary>
+        static void RangeSlider(Rect r, ref int lo, ref int hi, int min, int max)
+        {
+            int id = GUIUtility.GetControlID(FocusType.Passive);
+            const float knob = 12f;
+            float x0 = r.x + knob / 2f, w = r.width - knob;
+            Event e = Event.current;
+            switch (e.GetTypeForControl(id))
+            {
+                case EventType.MouseDown:
+                    if (e.button == 0 && r.Contains(e.mousePosition))
+                    {
+                        float xl = XOf(lo, x0, w, min, max), xh = XOf(hi, x0, w, min, max);
+                        float dl = Mathf.Abs(e.mousePosition.x - xl), dh = Mathf.Abs(e.mousePosition.x - xh);
+                        _rangeDrag = dl < dh || (dl == dh && e.mousePosition.x < xl) ? 1 : 2;
+                        GUIUtility.hotControl = id;
+                        MoveKnob(VOf(e.mousePosition.x, x0, w, min, max), ref lo, ref hi);
+                        e.Use();
+                    }
+                    break;
+                case EventType.MouseDrag:
+                    if (GUIUtility.hotControl == id) { MoveKnob(VOf(e.mousePosition.x, x0, w, min, max), ref lo, ref hi); e.Use(); }
+                    break;
+                case EventType.MouseUp:
+                    if (GUIUtility.hotControl == id) { GUIUtility.hotControl = 0; _rangeDrag = 0; e.Use(); }
+                    break;
+                case EventType.Repaint:
+                    float cy = r.y + r.height / 2f, pl = XOf(lo, x0, w, min, max), ph = XOf(hi, x0, w, min, max);
+                    GUI.Box(new Rect(r.x, cy - 2f, r.width, 4f), GUIContent.none);
+                    Color c = GUI.color;
+                    GUI.color = new Color(0.45f, 0.75f, 1f, 1f);
+                    GUI.DrawTexture(new Rect(pl, cy - 2f, Mathf.Max(1f, ph - pl), 4f), Texture2D.whiteTexture);
+                    GUI.color = c;
+                    GUI.skin.button.Draw(new Rect(pl - knob / 2f, r.y + 2f, knob, r.height - 4f), GUIContent.none, id);
+                    GUI.skin.button.Draw(new Rect(ph - knob / 2f, r.y + 2f, knob, r.height - 4f), GUIContent.none, id);
+                    break;
+            }
+        }
+
+        static float XOf(int v, float x0, float w, int min, int max) { return x0 + w * (v - min) / (float)(max - min); }
+        static int VOf(float x, float x0, float w, int min, int max) { return Mathf.Clamp(min + Mathf.RoundToInt((x - x0) / w * (max - min)), min, max); }
+
+        static void MoveKnob(int v, ref int lo, ref int hi)
+        {
+            if (_rangeDrag == 1) lo = Mathf.Min(v, hi);
+            else if (_rangeDrag == 2) hi = Mathf.Max(v, lo);
+        }
+
+        /// <summary>A short explanation under a setting: smaller, grey, wrapped.</summary>
+        static void Note(string text)
+        {
+            if (_noteStyle == null)
+            {
+                _noteStyle = new GUIStyle(GUI.skin.label);
+                _noteStyle.fontSize = Mathf.Max(9, GUI.skin.label.fontSize > 0 ? GUI.skin.label.fontSize - 2 : 11);
+                _noteStyle.wordWrap = true;
+                _noteStyle.normal.textColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+                _noteStyle.padding = new RectOffset(114, 0, 0, 4);
+            }
+            GUILayout.Label(text, _noteStyle);
         }
 
         bool RulesTab()
         {
             bool pb = Match.HostPauseBoth, tc = Match.HostAllowTC, rv = Match.HostReducedVisibility, sc = Match.HostSecondChance, th = Match.HostThreeHits;
             Match.HostPauseBoth = Stepper("Pause", Match.HostPauseBoth ? 1 : 0, 2, Match.HostPauseBoth ? "Esc pauses both" : "Blocked") == 1;
+            Note(Match.HostPauseBoth ? "Opening the Esc menu pauses every player's game until it is closed." : "The Esc menu opens, but the game keeps running for everyone.");
             Match.HostAllowTC = Stepper("Time compr.", Match.HostAllowTC ? 1 : 0, 2, Match.HostAllowTC ? "When both ask" : "Off") == 1;
+            Note(Match.HostAllowTC ? "Time compression runs only once every player has pressed it; one press of stop ends it for all. A launch or torpedo callout stops it too." : "No time compression in the match.");
             Match.HostReducedVisibility = Stepper("Visibility", Match.HostReducedVisibility ? 1 : 0, 2, Match.HostReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off") == 1;
+            Note("DotMod's denser underwater fog, the same for every player. Only what you see in the 3D view changes; sonar and visual detection do not.");
             Match.HostSecondChance = Stepper("Ships", Match.HostSecondChance ? 1 : 0, 2, Match.HostSecondChance ? "Second chance (no one-shot)" : "Can be one-shot") == 1;
+            Note(Match.HostSecondChance ? "DotMod's rule: a player ship with under 3% damage that takes a sinking hit is left at 90-99% instead, so it needs a second hit." : "A hit big enough to sink a fresh player ship sinks it.");
             Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage") == 1;
+            Note(Match.HostThreeHits ? "Every torpedo hit on a sub (tube, ship, helicopter or rocket) does at least a third of its hull, half on Elite. Heavier hits keep their own damage." : "The game's formula: a quarter of the warhead, so a light torpedo does only 15-20% to a big sub.");
             GUILayout.Label("Difficulty: yours (set it in the game options); every player uses it. Contact noise is not scaled by difficulty in duels.");
             GUILayout.Label("Settings apply from the next mission start.");
             return pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits;
