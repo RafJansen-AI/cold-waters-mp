@@ -456,7 +456,7 @@ namespace ColdWatersMP
             LocalInMission = true; PlacementApplied = false;
             { HashSet<int> teams = new HashSet<int>(); teams.Add(MyTeam); foreach (Opponent o in InGame) teams.Add(o.Team); _teamsPlay = teams.Count >= 2; }
             if (InGame.Count > 1) Log("Battle: " + (_teamsPlay ? "two teams" : "every player for themselves") + ", " + (InGame.Count + 1) + " subs");
-            _ownSunk = false; _resultFinal = false; Result = ""; _startTime = Time.time;
+            _ownSunk = false; _resultFinal = false; _breakoutOver = false; Result = ""; _startTime = Time.time;
 
             Vessel own = GameDataManager.playervesselsonlevel[0];
             if (Session.IsHost)
@@ -518,6 +518,11 @@ namespace ColdWatersMP
             int others = order.Count - 1;
 
             if (Engagement == ScatterMode) { ScatterPlace(hp, pid, ids, pos, hdg); return; }
+            if (Engagement == BreakoutMode)
+            {
+                if (order.Count == 2) { BreakoutPlace(hp, pid, grp, order, ids, pos, hdg); return; }
+                Log("~Breakout needs exactly two sides (" + order.Count + " here): meeting placement used, no escape zone");
+            }
             if (UsesFormation(Engagement))
             {
                 if (order.Count == 2) { SidedPlace(Engagement, hp, pid, grp, order, ids, pos, hdg); return; }
@@ -584,8 +589,10 @@ namespace ColdWatersMP
         /// the client in B). If that team is on both sides or neither, the host's side does.</summary>
         public static int AmbushFormation = 0;
         static int _flankStart = 1;
-        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier", "Scatter" };
-        public const int ScatterMode = 4;
+        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier", "Scatter", "Breakout" };
+        public const int ScatterMode = 4, BreakoutMode = 5;
+        /// <summary>The window's team row: the team in formation, or the team breaking out.</summary>
+        public static bool PicksTeam(int mode) { return UsesFormation(mode) || mode == BreakoutMode; }
         /// <summary>Ambush, Pursuit and Barrier put one side in formation (they need exactly two sides).</summary>
         public static bool UsesFormation(int mode) { return mode >= 1 && mode <= 3; }
         public static readonly string[] AmbushFormationNames = { "Team A", "Team B" };
@@ -735,6 +742,101 @@ namespace ColdWatersMP
             }
             Log("Scatter: " + pid.Count + " vessels spread out, " + lo.ToString("F1") + "-" + hi.ToString("F1") + " nm to the nearest other vessel, random headings, team-mates not grouped");
         }
+
+        /// <summary>Breakout (Raf, 4 Dec): the team picked to break out starts in a wedge at the mission spot on a random course;
+        /// the escape zone lies the host's escape distance ahead (deep water preferred there and halfway); the other team
+        /// starts between them and the zone, a range from the band ahead of the runners (kept short of the zone), within 35
+        /// deg of their course, heading towards them, at least 1 nm apart (less on a short test distance).</summary>
+        static void BreakoutPlace(Vector3 hp, List<int> pid, List<int> grp, List<int> order, List<int> ids, List<Vector3> pos, List<float> hdg)
+        {
+            int runTeam = AmbushFormation, fg = 0;
+            {
+                bool[] has = { false, false };
+                for (int k = 0; k < pid.Count; k++)
+                {
+                    int team = pid[k] == Session.MyId ? MyTeam : (Opp(pid[k]) != null ? Opp(pid[k]).Team : -1);
+                    if (team == runTeam) has[order.IndexOf(grp[k])] = true;
+                }
+                if (has[0] != has[1]) fg = has[0] ? 0 : 1;
+                else { runTeam = MyTeam; Log("~Breakout: team " + (AmbushFormation == 0 ? "A" : "B") + " is " + (has[0] ? "on both sides" : "on neither side") + ", the host's side breaks out"); }
+            }
+            float dist = Breakout.HostDistanceNm, rad = Breakout.RadiusFor(dist);
+            // a course with deep water at the zone and halfway there
+            float course = Rnd(0f, 360f), bestScore = -1f;
+            for (int i = 0; i < 24; i++)
+            {
+                float c = Rnd(0f, 360f);
+                Vector3 f = Quaternion.Euler(0f, c, 0f) * Vector3.forward;
+                float s = Mathf.Min(SeabedFeet(hp + f * (dist * UnitsPerNm)), SeabedFeet(hp + f * (dist * 0.5f * UnitsPerNm)));
+                if (s > bestScore) { bestScore = s; course = c; }
+                if (s >= 600f) break;
+            }
+            if (bestScore < 600f) Log("~WARNING: Breakout: no deep water found towards the zone; best seabed " + bestScore.ToString("0") + " ft");
+            Vector3 fwd = Quaternion.Euler(0f, course, 0f) * Vector3.forward, right = Quaternion.Euler(0f, course + 90f, 0f) * Vector3.forward;
+            Vector3 zone = hp + fwd * (dist * UnitsPerNm); zone.y = hp.y;
+            float lo = Mathf.Min(RangeMinNm, RangeMaxNm), hi = Mathf.Max(RangeMinNm, RangeMaxNm);
+            float aMin = dist * 0.3f, aMax = Mathf.Max(aMin, dist - rad - 0.2f); // ahead of the runners, short of the zone
+            float spacing = Mathf.Min(1f, dist * 0.3f);
+            List<Vector3> hunters = new List<Vector3>();
+            int fm = 0;
+            for (int k = 0; k < pid.Count; k++)
+            {
+                int gi = order.IndexOf(grp[k]);
+                Vector3 p; float h;
+                if (gi == fg)
+                {
+                    int place = (fm + 1) / 2; float sideSign = fm % 2 == 1 ? 1f : -1f;
+                    float step = Mathf.Min(0.8f, dist * 0.2f);
+                    p = hp + (-fwd * (step * place) + right * (sideSign * step * place)) * UnitsPerNm;
+                    h = course + Rnd(-10f, 10f);
+                    fm++;
+                }
+                else
+                {
+                    Vector3 best = hp + fwd * (Mathf.Clamp((lo + hi) / 2f, aMin, aMax) * UnitsPerNm); float bestDepth = -1f;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        float a = Mathf.Clamp(Rnd(lo, hi), aMin, aMax);
+                        Vector3 c = hp + Quaternion.Euler(0f, course + Rnd(-35f, 35f), 0f) * Vector3.forward * (a * UnitsPerNm);
+                        bool clear = true;
+                        foreach (Vector3 o in hunters) if (Vector3.Distance(o, c) < spacing * UnitsPerNm) { clear = false; break; }
+                        if (!clear && i < 30) continue;
+                        float sd = SeabedFeet(c);
+                        if (sd > bestDepth) { bestDepth = sd; best = c; }
+                        if (sd >= 600f) break;
+                    }
+                    if (bestDepth < 600f) Log("~WARNING: Breakout start spot without deep water; best seabed " + bestDepth.ToString("0") + " ft");
+                    p = best;
+                    hunters.Add(p);
+                    Vector3 to = hp - p; to.y = 0f;
+                    h = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + Rnd(-45f, 45f);
+                }
+                p.y = hp.y;
+                ids.Add(pid[k]); pos.Add(p); hdg.Add(Mathf.Repeat(h, 360f));
+                float nm = Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(hp.x, 0f, hp.z)) / UnitsPerNm;
+                Log("~Breakout: player " + pid[k] + (gi == fg ? " breaks out" : " intercepts") + ", " + nm.ToString("F1") + " nm from the runners' start");
+            }
+            Log("Breakout: " + (fg == 0 ? "the host's side" : "the other side") + " breaks out on course " + course.ToString("F0") + " to a zone " + dist.ToString("F1") + " nm away (radius " + rad.ToString("F1") + " nm)");
+            Breakout.HostSet(zone, rad, runTeam);
+        }
+
+        /// <summary>A runner reached the escape zone: the match is over, a win for the runners' team.</summary>
+        public static void OnBreakout(int id)
+        {
+            if (!InDuel || _breakoutOver) return;
+            _breakoutOver = true;
+            bool ours = Breakout.RunnerTeam == MyTeam;
+            string who = id == Session.MyId ? "you" : (Opp(id) != null ? Opp(id).Label : "player " + id);
+            string what = ours ? (id == Session.MyId ? "VICTORY: you broke out to the escape zone" : "VICTORY: " + who + " broke out to the escape zone")
+                               : "DEFEAT: " + who + " broke out to the escape zone";
+            _resultFinal = true;
+            float mins = (Time.time - _startTime) / 60f;
+            Result = what + " (" + mins.ToString("0.0") + " min; " + MatchStats() + ")";
+            Log("RESULT " + Result);
+            Say(what);
+        }
+        static bool _breakoutOver;
+        public static bool OwnSunk { get { return _ownSunk; } }
 
         /// <summary>Our own sub's and every puppet's start position, from the host's placement list.</summary>
         static void TakePlacement(List<int> ids, List<Vector3> pos, List<float> hdg, int seq)
@@ -1039,7 +1141,7 @@ namespace ColdWatersMP
         /// else every player for themselves). A later sinking can still turn a defeat into a draw.</summary>
         static void CheckEnd()
         {
-            if (!InDuel) return;
+            if (!InDuel || _breakoutOver) return; // a breakout already decided it
             HashSet<int> alive = new HashSet<int>();
             int mine = GroupOf(Session.MyId, MyTeam);
             if (!_ownSunk) alive.Add(mine);
@@ -1106,6 +1208,7 @@ namespace ColdWatersMP
             Ciws.Reset();
             HeloRearm.Reset();
             Tracks.Reset();
+            Breakout.Reset();
             _oppColorLogged = false;
             Ambient.Reset();
         }
@@ -1136,6 +1239,7 @@ namespace ColdWatersMP
             try { Ciws.Update(); } catch (System.Exception ex) { Log("~CIWS update failed: " + ex.Message); }
             try { MapTruth.Update(); } catch (System.Exception ex) { Log("~Map truth update failed: " + ex.Message); }
             try { HeloRearm.Update(); } catch (System.Exception ex) { Log("~Helicopter rearm update failed: " + ex.Message); }
+            try { Breakout.Update(); } catch (System.Exception ex) { Log("~Breakout update failed: " + ex.Message); }
             Weapons.Update();
         }
 
@@ -1224,6 +1328,7 @@ namespace ColdWatersMP
             if (Match.OnMessage(type, r)) return;
             if (TimeSync.OnMessage(type, r)) return;
             if (Ambient.OnMessage(type, r)) return;
+            if (Breakout.OnMessage(type, r)) return;
             if (Session.LastSender == Session.MyId) return; // never our own
             Opponent o = Sender;
             string who = Opps.Count <= 1 ? "Opponent" : o.Label;

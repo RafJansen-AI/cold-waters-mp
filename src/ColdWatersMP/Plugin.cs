@@ -34,6 +34,7 @@ namespace ColdWatersMP
         ConfigEntry<int> _cond, _weather, _sea, _layer, _duct, _time, _ambient;
         ConfigEntry<bool> _pauseBoth, _allowTC;
         ConfigEntry<bool> _reducedVis, _secondChance, _threeHits;
+        ConfigEntry<int> _breakoutDist;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
@@ -75,6 +76,7 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
+            _breakoutDist = Config.Bind("Duel", "BreakoutDistance", 3, "Host, Breakout: escape zone distance, 0 = test (1.5 nm), 1..5 = 10, 15, 20, 30, 40 nm");
             _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub (Elite difficulty: 51%, two hits); false = the game's damage (warhead / 4)");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
@@ -232,6 +234,7 @@ namespace ColdWatersMP
             Ambient.HostLevel = (Ambient.Level)Mathf.Clamp(_traffic.Value, 0, 4);
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
+            Breakout.DistanceChoice = Mathf.Clamp(_breakoutDist.Value, 0, Breakout.DistanceNames.Length - 1);
         }
 
         void SaveMatchSettings()
@@ -241,7 +244,7 @@ namespace ColdWatersMP
             _rangeMin.Value = Duel.RangeMinNm; _rangeMax.Value = Duel.RangeMaxNm;
             _pauseBoth.Value = Match.HostPauseBoth; _allowTC.Value = Match.HostAllowTC; _reducedVis.Value = Match.HostReducedVisibility; _secondChance.Value = Match.HostSecondChance; _threeHits.Value = Match.HostThreeHits;
             _traffic.Value = (int)Ambient.HostLevel;
-            _engagement.Value = Duel.Engagement; _ambushFormation.Value = Duel.AmbushFormation;
+            _engagement.Value = Duel.Engagement; _ambushFormation.Value = Duel.AmbushFormation; _breakoutDist.Value = Breakout.DistanceChoice;
         }
 
         /// <summary>One "&lt; value &gt;" row; returns the new index.</summary>
@@ -474,8 +477,14 @@ namespace ColdWatersMP
         {
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
             Duel.Engagement = Stepper("Engagement", Duel.Engagement, Duel.EngagementNames.Length, Duel.EngagementNames[Duel.Engagement]);
-            if (Duel.UsesFormation(Duel.Engagement)) // Meeting and Scatter have no formation
-                Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
+            if (Duel.PicksTeam(Duel.Engagement)) // Meeting and Scatter have no formation
+                Duel.AmbushFormation = Stepper(Duel.Engagement == Duel.BreakoutMode ? "Breaking out" : "In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
+            int escBefore = Breakout.DistanceChoice;
+            if (Duel.Engagement == Duel.BreakoutMode)
+            {
+                Breakout.DistanceChoice = Stepper("Escape zone", Breakout.DistanceChoice, Breakout.DistanceNames.Length, Breakout.DistanceNames[Breakout.DistanceChoice] + " away");
+                Note("Experimental. A circle on every player's map, " + Breakout.RadiusFor(Breakout.HostDistanceNm).ToString("0.0") + " nm radius. The first vessel of the breaking-out team inside it wins the match for its team; sinking all of them wins it for the others.");
+            }
             GUILayout.BeginHorizontal();
             GUILayout.Label("Sketch", GUILayout.Width(110));
             if (GUILayout.Button(_showSketch ? "hide" : "show", GUILayout.Width(70))) _showSketch = !_showSketch;
@@ -508,7 +517,7 @@ namespace ColdWatersMP
             int lo = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMinNm * perNm)), hi = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMaxNm * perNm));
             int nlo = lo, nhi = hi;
             GUILayout.BeginHorizontal();
-            GUILayout.Label(Duel.Engagement == Duel.ScatterMode ? "Spacing" : "Range", GUILayout.Width(110));
+            GUILayout.Label(Duel.Engagement == Duel.ScatterMode ? "Spacing" : Duel.Engagement == Duel.BreakoutMode ? "Interceptors" : "Range", GUILayout.Width(110));
             Rect track = GUILayoutUtility.GetRect(230f, 22f, GUILayout.Width(230f), GUILayout.Height(22f));
             RangeSlider(track, ref nlo, ref nhi, 1, 50);
             GUILayout.Label("  " + nlo + (nhi != nlo ? " to " + nhi : "") + unit);
@@ -516,9 +525,10 @@ namespace ColdWatersMP
             if (nlo != lo) Duel.RangeMinNm = nlo / perNm;
             if (nhi != hi) Duel.RangeMaxNm = nhi / perNm;
             Note(Duel.Engagement == Duel.ScatterMode ? "Distance from each vessel to the nearest other one at the start, friend or foe; random inside this band, not shown to anyone."
+               : Duel.Engagement == Duel.BreakoutMode ? "How far ahead of the breaking-out team the interceptors start, towards the zone (kept short of it); random inside this band."
                                                        : "The start range is random inside this band and not shown to anyone.");
             LockNote();
-            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation;
+            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation || escBefore != Breakout.DistanceChoice;
         }
 
         // ---------- a slider with two knobs (IMGUI in Unity 5.4 has none) ----------
