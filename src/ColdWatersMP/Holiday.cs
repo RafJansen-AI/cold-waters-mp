@@ -69,7 +69,14 @@ namespace ColdWatersMP
             }
             float length = Mathf.Max(max.z - min.z, max.x - min.x);
             Vector3 top;
-            if (sail != null) { Vector3 s = holder.InverseTransformPoint(sail.position); top = new Vector3(s.x, max.y, s.z); }
+            // the mast meshes sit at the hull origin with their offset inside the mesh: use the mesh's centre (Raf, 4 Dec:
+            // the hat landed mid-hull when this used the transform's position)
+            if (sail != null)
+            {
+                MeshFilter smf = sail.GetComponent<MeshFilter>();
+                Vector3 s = smf != null && smf.sharedMesh != null ? holder.InverseTransformPoint(sail.TransformPoint(smf.sharedMesh.bounds.center)) : holder.InverseTransformPoint(sail.position);
+                top = new Vector3(s.x, max.y, s.z);
+            }
             else top = new Vector3((min.x + max.x) / 2f, max.y, min.z + (max.z - min.z) * 0.65f);
 
             // hat A (Raf, 4 Dec): a red tube tapering along a curve that rises, then bends back and down; white fur ring
@@ -128,18 +135,41 @@ namespace ColdWatersMP
             Material[] mats = new Material[BulbColors.Length];
             Shader unlit = Shader.Find("Sprites/Default");
             float bulb = length * 0.0045f, step = length * 0.022f;
+            Material cable = unlit != null ? new Material(unlit) : null;
+            if (cable != null) cable.color = new Color(0.08f, 0.08f, 0.07f, 1f);
             int count = 0;
-            count += String(root, bow, top, step, bulb, mats, unlit, count);
-            count += String(root, top, stern, step, bulb, mats, unlit, count);
+            count += String(root, bow, top, step, bulb, mats, unlit, count, cable);
+            count += String(root, top, stern, step, bulb, mats, unlit, count, cable);
             root.AddComponent<Twinkle>().Setup(root.transform, mats);
             Duel.Log("~Holiday: " + count + " Christmas lights on " + v.databaseshipdata.shipPrefabName + " (mast top " + top.ToString("F3") + ", bow " + bow.ToString("F3") + ", stern " + stern.ToString("F3") + ")");
         }
 
         /// <summary>Bulbs every step from a to b with a slight sag; colours in turn from where the last string ended.</summary>
-        static int String(GameObject root, Vector3 a, Vector3 b, float step, float size, Material[] mats, Shader unlit, int first)
+        static int String(GameObject root, Vector3 a, Vector3 b, float step, float size, Material[] mats, Shader unlit, int first, Material cable)
         {
             int n = Mathf.Max(2, Mathf.RoundToInt(Vector3.Distance(a, b) / step));
             float sag = Vector3.Distance(a, b) * 0.03f;
+            // the cable the bulbs hang on (Raf, 4 Dec): a thin dark line along the same sagging curve, finer steps
+            if (cable != null)
+            {
+                GameObject line = new GameObject("cable");
+                line.layer = root.layer;
+                line.transform.SetParent(root.transform, false);
+                LineRenderer lr = line.AddComponent<LineRenderer>();
+                lr.useWorldSpace = false;
+                lr.sharedMaterial = cable;
+                lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lr.receiveShadows = false;
+                int m = n * 3;
+                lr.SetVertexCount(m + 1);
+                for (int i = 0; i <= m; i++)
+                {
+                    float t = i / (float)m;
+                    lr.SetPosition(i, Vector3.Lerp(a, b, t) - new Vector3(0f, sag * 4f * t * (1f - t) + size * 0.45f, 0f));
+                }
+                float w = size * 0.22f * root.transform.lossyScale.y;
+                lr.SetWidth(w, w);
+            }
             for (int i = 0; i <= n; i++)
             {
                 float t = i / (float)n;
