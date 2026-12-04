@@ -11,6 +11,20 @@ namespace ColdWatersMP
     {
         public static bool Enabled = true;
 
+        /// <summary>The window's "Holiday cheer?" switch: hats on or off at once on every Permit already built.</summary>
+        public static void SetEnabled(bool on)
+        {
+            Enabled = on;
+            foreach (Vessel v in Object.FindObjectsOfType<Vessel>())
+            {
+                if (v == null) continue;
+                Transform holder = v.meshHolder != null ? v.meshHolder : v.transform;
+                Transform hat = holder.Find("CWMP santa hat");
+                if (!on && hat != null) Object.Destroy(hat.gameObject);
+                else if (on && hat == null) { try { MaybeHat(v.gameObject); } catch (System.Exception) { } }
+            }
+        }
+
         public static bool Season
         {
             get { System.DateTime d = System.DateTime.Now; return d.Month == 12 || (d.Month == 1 && d.Day <= 6); }

@@ -322,6 +322,19 @@ namespace ColdWatersMP
             }
             if (GUILayout.Button("Close", GUILayout.Width(100))) { _showSettings = false; _confirmDisconnect = false; }
             GUILayout.EndHorizontal();
+            if (Holiday.Season)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Holiday cheer?", GUILayout.Width(110));
+                if (GUILayout.Button(Holiday.Enabled ? "Yes, hats on" : "Bah, humbug", GUILayout.Width(150)))
+                {
+                    _holidayHat.Value = !Holiday.Enabled;
+                    Holiday.SetEnabled(_holidayHat.Value);
+                    Log(Holiday.Enabled ? "Holiday cheer: the Permit wears its Santa hat" : "Holiday cheer: bah, humbug (no hats)");
+                }
+                GUILayout.EndHorizontal();
+                Note("A Santa hat on every Permit until 6 January, on your screen only.");
+            }
             GUILayout.Label("To play: both connect here, then Single Mission. Pick any mission and your sub or ship; the host's map, conditions and difficulty are used.");
             GUILayout.Label("Mod " + PluginVersion + (ModHash.Length >= 16 ? ", DLL SHA-256 " + ModHash.Substring(0, 16) + "... (compare with the release page)" : ""));
         }
