@@ -473,7 +473,7 @@ namespace ColdWatersMP
         {
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
             Duel.Engagement = Stepper("Engagement", Duel.Engagement, Duel.EngagementNames.Length, Duel.EngagementNames[Duel.Engagement]);
-            if (Duel.Engagement >= 1) // Meeting has no formation
+            if (Duel.UsesFormation(Duel.Engagement)) // Meeting and Scatter have no formation
                 Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
             GUILayout.BeginHorizontal();
             GUILayout.Label("Sketch", GUILayout.Width(110));
@@ -507,14 +507,15 @@ namespace ColdWatersMP
             int lo = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMinNm * perNm)), hi = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMaxNm * perNm));
             int nlo = lo, nhi = hi;
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Range", GUILayout.Width(110));
+            GUILayout.Label(Duel.Engagement == Duel.ScatterMode ? "Spacing" : "Range", GUILayout.Width(110));
             Rect track = GUILayoutUtility.GetRect(230f, 22f, GUILayout.Width(230f), GUILayout.Height(22f));
             RangeSlider(track, ref nlo, ref nhi, 1, 50);
             GUILayout.Label("  " + nlo + (nhi != nlo ? " to " + nhi : "") + unit);
             GUILayout.EndHorizontal();
             if (nlo != lo) Duel.RangeMinNm = nlo / perNm;
             if (nhi != hi) Duel.RangeMaxNm = nhi / perNm;
-            GUILayout.Label("The start range is random inside this band and not shown to anyone.");
+            Note(Duel.Engagement == Duel.ScatterMode ? "Distance from each vessel to the nearest other one at the start, friend or foe; random inside this band, not shown to anyone."
+                                                       : "The start range is random inside this band and not shown to anyone.");
             return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation;
         }
 

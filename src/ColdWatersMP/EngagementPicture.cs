@@ -24,6 +24,7 @@ namespace ColdWatersMP
             if (engagement == 1) Ambush(t);
             else if (engagement == 2) Pursuit(t);
             else if (engagement == 3) Barrier(t);
+            else if (engagement == 4) Scatter(t);
             else Meeting(t);
             t.Apply();
             _cache[engagement] = t;
@@ -34,7 +35,7 @@ namespace ColdWatersMP
         /// red is the team in formation (formation 0 = Team A, 1 = Team B).</summary>
         public static void Letters(int engagement, int formation, int hostTeam, out string red, out string blue)
         {
-            int redTeam = engagement == 0 ? hostTeam : formation;
+            int redTeam = engagement == 0 || engagement == 4 ? hostTeam : formation;
             red = redTeam == 1 ? "B" : "A"; blue = redTeam == 1 ? "A" : "B";
         }
 
@@ -47,6 +48,7 @@ namespace ColdWatersMP
                 case 1: return R + " sails in formation; each vessel of " + B + " waits on its flanks (between Range from and Range to), heading in.";
                 case 2: return R + " sails in formation; " + B + " starts astern of it, in its baffles (between Range from and Range to), on about the same course.";
                 case 3: return R + " sails in formation; " + B + " waits in a line across its course ahead (Range from-Range to ahead, 3 nm apart), patrolling along the line.";
+                case 4: return "Every vessel starts on its own, team-mates too, at a random spot on a random heading. The range is the distance to the nearest other vessel.";
                 default: return R + " (the host's) starts where the mission puts the host; " + B + " starts in the range band off " + r + "'s bow, heading towards it.";
             }
         }
@@ -59,6 +61,7 @@ namespace ColdWatersMP
                 case 1: red = new Vector2(128f, 78f); blue = new Vector2[] { new Vector2(48f, 118f), new Vector2(166f, 22f) }; break;
                 case 2: red = new Vector2(136f, 104f); blue = new Vector2[] { new Vector2(168f, 28f) }; break;
                 case 3: red = new Vector2(136f, 34f); blue = new Vector2[] { new Vector2(6f, 112f) }; break;
+                case 4: red = new Vector2(48f, 98f); blue = new Vector2[] { new Vector2(150f, 112f) }; break;
                 default: red = new Vector2(126f, 22f); blue = new Vector2[] { new Vector2(150f, 118f) }; break;
             }
         }
@@ -98,6 +101,15 @@ namespace ColdWatersMP
             Arrow(t, cx - 50f, ly, 0f, 14f, Blue);
             Arrow(t, cx, ly, 180f, 14f, Blue);
             Arrow(t, cx + 50f, ly, 0f, 14f, Blue);
+        }
+
+        // Scatter: both teams mixed at random spots and headings; one vessel's keep-out ring (the lower end of the band).
+        static void Scatter(Texture2D t)
+        {
+            float[,] v = { { 40f, 84f, 300f, 0f }, { 150f, 98f, 200f, 1f }, { 100f, 52f, 40f, 0f }, { 182f, 40f, 130f, 1f },
+                           { 62f, 20f, 160f, 1f }, { 128f, 112f, 330f, 0f }, { 196f, 86f, 250f, 0f }, { 24f, 46f, 80f, 1f } };
+            for (int i = 0; i < v.GetLength(0); i++) Arrow(t, v[i, 0], v[i, 1], v[i, 2], 13f, v[i, 3] == 0f ? Red : Blue);
+            Arc(t, 100f, 52f, 26f, 0f, 360f, new Color(0.8f, 0.8f, 0.8f, 0.8f));
         }
 
         // Meeting: A at the bottom heading up; B somewhere in the band 60 deg either side of A's bow, heading down.

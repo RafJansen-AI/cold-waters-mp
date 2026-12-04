@@ -1,4 +1,4 @@
-﻿// Cold Waters MP - duel setup and opponent puppets. C# 5 / .NET 3.5.
+// Cold Waters MP - duel setup and opponent puppets. C# 5 / .NET 3.5.
 // Model: each machine keeps its own sub as the normal player vessel. Every other player's sub is an enemy-list
 // vessel with its AI disabled, driven by network state ("puppet"). A 1v1 duel has one; a battle with more
 // players has one per other player, teammates included (hardcore: nothing is shared, everyone is a contact).
@@ -517,7 +517,8 @@ namespace ColdWatersMP
             foreach (int g in grp) if (!order.Contains(g)) order.Add(g);
             int others = order.Count - 1;
 
-            if (Engagement >= 1 && Engagement < EngagementNames.Length)
+            if (Engagement == ScatterMode) { ScatterPlace(hp, pid, ids, pos, hdg); return; }
+            if (UsesFormation(Engagement))
             {
                 if (order.Count == 2) { SidedPlace(Engagement, hp, pid, grp, order, ids, pos, hdg); return; }
                 Log("~" + EngagementNames[Engagement] + " needs exactly two sides (" + order.Count + " here): meeting placement used");
@@ -583,7 +584,10 @@ namespace ColdWatersMP
         /// the client in B). If that team is on both sides or neither, the host's side does.</summary>
         public static int AmbushFormation = 0;
         static int _flankStart = 1;
-        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier" };
+        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier", "Scatter" };
+        public const int ScatterMode = 4;
+        /// <summary>Ambush, Pursuit and Barrier put one side in formation (they need exactly two sides).</summary>
+        public static bool UsesFormation(int mode) { return mode >= 1 && mode <= 3; }
         public static readonly string[] AmbushFormationNames = { "Team A", "Team B" };
 
         /// <summary>Ambush (Raf, 29 Nov): one side sails in formation round the host's mission spot, all on one random
@@ -688,6 +692,48 @@ namespace ColdWatersMP
                 Log("~" + EngagementNames[mode] + ": player " + pid[k] + (gi == fg ? " in formation" : " side B") + ", " + nm.ToString("F1") + " nm from the formation centre");
             }
             Log(EngagementNames[mode] + ": " + (fg == 0 ? "the host's side" : "the other side") + " sails in formation, course " + course.ToString("F0") + "; the other side starts " + (mode == 3 ? "in a line " + barrierNm.ToString("F1") + " nm ahead" : mode == 2 ? "astern" : "on the flanks") + " (band " + lo.ToString("F1") + "-" + hi.ToString("F1") + " nm)");
+        }
+
+        /// <summary>Scatter (Raf, 4 Dec): every vessel on its own, team-mates too, at a random spot on a random heading. The range
+        /// band is the distance to the nearest other vessel: the host stays at the mission spot; each next vessel goes at a
+        /// random bearing, a distance from the band away from a random vessel already placed, and no closer than the band's
+        /// lower end to any of them. Deep water preferred, as elsewhere.</summary>
+        static void ScatterPlace(Vector3 hp, List<int> pid, List<int> ids, List<Vector3> pos, List<float> hdg)
+        {
+            float lo = Mathf.Min(RangeMinNm, RangeMaxNm), hi = Mathf.Max(RangeMinNm, RangeMaxNm);
+            List<Vector3> placed = new List<Vector3>();
+            for (int k = 0; k < pid.Count; k++)
+            {
+                Vector3 p = hp;
+                if (k > 0)
+                {
+                    Vector3 best = hp; float bestDepth = -1f; bool bestClear = false;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        Vector3 anchor = placed[Mathf.Clamp((int)Rnd(0f, placed.Count), 0, placed.Count - 1)];
+                        float r = Mathf.Sqrt(Rnd(lo * lo, hi * hi));
+                        Vector3 c = anchor + Quaternion.Euler(0f, Rnd(0f, 360f), 0f) * Vector3.forward * (r * UnitsPerNm);
+                        c.y = hp.y;
+                        bool clear = true;
+                        foreach (Vector3 o in placed) if (Vector3.Distance(o, c) < lo * UnitsPerNm * 0.999f) { clear = false; break; }
+                        if (!clear && (bestClear || i < 45)) continue; // never trade the spacing for depth, unless nothing fits
+                        float sd = SeabedFeet(c);
+                        if ((clear && !bestClear) || sd > bestDepth) { bestDepth = sd; best = c; bestClear = clear; }
+                        if (clear && sd >= 600f) break;
+                    }
+                    if (!bestClear) Log("~WARNING: Scatter could not keep " + lo.ToString("F1") + " nm from everyone for player " + pid[k]);
+                    if (bestDepth < 600f) Log("~WARNING: Scatter start spot without deep water; best seabed " + bestDepth.ToString("0") + " ft");
+                    p = best;
+                }
+                p.y = hp.y;
+                placed.Add(p);
+                float h = Rnd(0f, 360f);
+                ids.Add(pid[k]); pos.Add(p); hdg.Add(h);
+                float near = float.MaxValue;
+                for (int j = 0; j < placed.Count - 1; j++) near = Mathf.Min(near, Vector3.Distance(placed[j], p) / UnitsPerNm);
+                Log("~Scatter: player " + pid[k] + (k == 0 ? " at the mission spot" : ", nearest vessel so far " + near.ToString("F1") + " nm") + ", heading " + h.ToString("F0"));
+            }
+            Log("Scatter: " + pid.Count + " vessels spread out, " + lo.ToString("F1") + "-" + hi.ToString("F1") + " nm to the nearest other vessel, random headings, team-mates not grouped");
         }
 
         /// <summary>Our own sub's and every puppet's start position, from the host's placement list.</summary>
