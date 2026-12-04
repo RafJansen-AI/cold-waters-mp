@@ -430,6 +430,7 @@ namespace ColdWatersMP
             InfoRow("Ships", Match.SecondChance ? "Second chance (no one-shot)" : "Can be one-shot");
             InfoRow("Subs", Match.ThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage");
             GUILayout.Label("Difficulty: the host's.");
+            Note("The host's settings are locked in when the host accepts its vessel and its mission starts loading.");
         }
 
         static void InfoRow(string label, string text)
@@ -463,7 +464,7 @@ namespace ColdWatersMP
                                                                             : "Weather, sea, layers and time come from the mission you start.");
             Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
             Note("Neutral merchants and trawlers, run by the host's game and the same for everyone: extra noise and contacts to sort out. Fewer is lighter on the host.");
-            GUILayout.Label("Settings apply from the next mission start.");
+            LockNote();
             if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);
         }
 
@@ -516,6 +517,7 @@ namespace ColdWatersMP
             if (nhi != hi) Duel.RangeMaxNm = nhi / perNm;
             Note(Duel.Engagement == Duel.ScatterMode ? "Distance from each vessel to the nearest other one at the start, friend or foe; random inside this band, not shown to anyone."
                                                        : "The start range is random inside this band and not shown to anyone.");
+            LockNote();
             return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation;
         }
 
@@ -572,6 +574,19 @@ namespace ColdWatersMP
             else if (_rangeDrag == 2) hi = Mathf.Max(v, lo);
         }
 
+        static GUIStyle _lockStyle;
+        /// <summary>When the host's settings are fixed (Raf, 4 Dec): all of them when the host accepts its vessel and its mission
+        /// starts loading (map, conditions, rules, traffic, difficulty), the start positions a few seconds later.</summary>
+        void LockNote()
+        {
+            if (Duel.InDuel)
+            {
+                if (_lockStyle == null) { _lockStyle = new GUIStyle(GUI.skin.label); _lockStyle.wordWrap = true; _lockStyle.normal.textColor = new Color(1f, 0.8f, 0.35f, 1f); }
+                GUILayout.Label("A match is running: these settings were locked in when it started. Changes count from the next mission.", _lockStyle);
+            }
+            else Note("Locked in when you accept your vessel and your mission starts loading; until then you can change them.");
+        }
+
         /// <summary>A short explanation under a setting: smaller, grey, wrapped.</summary>
         static void Note(string text)
         {
@@ -600,7 +615,7 @@ namespace ColdWatersMP
             Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage") == 1;
             Note(Match.HostThreeHits ? "Every torpedo hit on a sub (tube, ship, helicopter or rocket) does at least a third of its hull, half on Elite. Heavier hits keep their own damage." : "The game's formula: a quarter of the warhead, so a light torpedo does only 15-20% to a big sub.");
             GUILayout.Label("Difficulty: yours (set it in the game options); every player uses it. Contact noise is not scaled by difficulty in duels.");
-            GUILayout.Label("Settings apply from the next mission start.");
+            LockNote();
             return pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits;
         }
 
