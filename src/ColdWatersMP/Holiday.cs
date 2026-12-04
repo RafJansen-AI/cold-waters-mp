@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 // Cold Waters MP - a Santa hat on the Permit's sail over the holidays (Raf, 4 Dec 2026). C# 5 / .NET 3.5.
 // Built from plain shapes when the game builds a Permit (VesselBuilder.CreateVessel: missions, vessel select, unit
 // reference), 1 Dec to 6 Jan only, config [Display] HolidayHat. Child of the vessel's mesh holder, so it hides with the
@@ -15,6 +16,8 @@ namespace ColdWatersMP
         public static void SetEnabled(bool on)
         {
             Enabled = on;
+            if (!on) { foreach (Torpedo t in new List<Torpedo>(_deer.Keys)) Undress(t); }
+            _seen.Clear();
             foreach (Vessel v in Object.FindObjectsOfType<Vessel>())
             {
                 if (v == null) continue;
@@ -163,6 +166,116 @@ namespace ColdWatersMP
             return n + 1;
         }
 
+        // ---------- the Knox's missiles are reindeer (Raf, 4 Dec): Harpoon and ASROC, own and other players' copies ----------
+        static readonly Dictionary<int, Vessel> _seen = new Dictionary<int, Vessel>(); // missile instance -> launcher checked
+        static readonly Dictionary<Torpedo, List<Renderer>> _deer = new Dictionary<Torpedo, List<Renderer>>();
+        static readonly Color DeerBrown = new Color(0.45f, 0.28f, 0.14f), AntlerBrown = new Color(0.28f, 0.18f, 0.09f), NoseRed = new Color(1f, 0.1f, 0.08f);
+        static Material _brown, _antler, _nose, _tail;
+
+        /// <summary>Torpedo.Update postfix: a missile fired by a Knox gets a reindeer (once per launch; pooled objects are checked again).</summary>
+        public static void CheckMissile(Torpedo t)
+        {
+            if (!Enabled || !Season || t == null) return;
+            int id = t.GetInstanceID();
+            Vessel from = t.vesselFiredFrom;
+            Vessel was;
+            if (_seen.TryGetValue(id, out was) && was == from) return;
+            _seen[id] = from;
+            if (_deer.ContainsKey(t)) Undress(t); // reused for another launch
+            if (from == null || from.databaseshipdata == null || from.databaseshipdata.shipPrefabName == null || !from.databaseshipdata.shipPrefabName.Contains("_ff_knox")) return;
+            if (t.databaseweapondata == null || t.databaseweapondata.weaponType != "MISSILE") return;
+            Dress(t);
+        }
+
+        static void Dress(Torpedo t)
+        {
+            List<Renderer> hidden = new List<Renderer>();
+            Bounds b = new Bounds(Vector3.zero, Vector3.zero); bool any = false;
+            List<GameObject> parts = new List<GameObject>();
+            if (t.torpedoMeshes != null) parts.AddRange(t.torpedoMeshes);
+            if (t.boosterMesh != null) parts.Add(t.boosterMesh);
+            foreach (GameObject g in parts)
+            {
+                if (g == null) continue;
+                foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                    MeshFilter mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        Bounds mb = mf.sharedMesh.bounds;
+                        for (int i = 0; i < 8; i++)
+                        {
+                            Vector3 c = new Vector3((i & 1) == 0 ? mb.min.x : mb.max.x, (i & 2) == 0 ? mb.min.y : mb.max.y, (i & 4) == 0 ? mb.min.z : mb.max.z);
+                            Vector3 p = t.transform.InverseTransformPoint(mf.transform.TransformPoint(c));
+                            if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                        }
+                    }
+                    if (r.enabled) { r.enabled = false; hidden.Add(r); }
+                }
+            }
+            float L = any ? Mathf.Max(b.size.z, Mathf.Max(b.size.x, b.size.y)) : 1f;
+            Vector3 c0 = any ? b.center : Vector3.zero;
+            GameObject deer = new GameObject("CWMP reindeer");
+            deer.layer = t.gameObject.layer;
+            deer.transform.SetParent(t.transform, false);
+            deer.transform.localPosition = c0;
+            if (_brown == null)
+            {
+                GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Material std = tmp.GetComponent<Renderer>().sharedMaterial;
+                Object.DestroyImmediate(tmp);
+                _brown = new Material(std); _brown.color = DeerBrown;
+                _antler = new Material(std); _antler.color = AntlerBrown;
+                _tail = new Material(std); _tail.color = HatWhite;
+                Shader unlit = Shader.Find("Sprites/Default");
+                _nose = unlit != null ? new Material(unlit) : new Material(std); _nose.color = NoseRed; // glows: Rudolph
+            }
+            // a reindeer in full flight, nose forward (+z), as long as the missile
+            Part(deer, PrimitiveType.Sphere, _brown, new Vector3(0f, 0f, 0f), new Vector3(0.22f, 0.22f, 0.55f) * L, Vector3.zero);           // body
+            Part(deer, PrimitiveType.Sphere, _brown, new Vector3(0f, 0.13f, 0.24f) * L, new Vector3(0.1f, 0.2f, 0.1f) * L, new Vector3(35f, 0f, 0f)); // neck
+            Part(deer, PrimitiveType.Sphere, _brown, new Vector3(0f, 0.24f, 0.33f) * L, new Vector3(0.13f, 0.12f, 0.2f) * L, Vector3.zero);    // head
+            Part(deer, PrimitiveType.Sphere, _nose, new Vector3(0f, 0.22f, 0.44f) * L, Vector3.one * 0.065f * L, Vector3.zero);                 // red nose
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Part(deer, PrimitiveType.Cylinder, _antler, new Vector3(0.05f * s, 0.35f, 0.29f) * L, new Vector3(0.022f, 0.07f, 0.022f) * L, new Vector3(-15f, 0f, -30f * s)); // antler
+                Part(deer, PrimitiveType.Cylinder, _antler, new Vector3(0.1f * s, 0.43f, 0.29f) * L, new Vector3(0.018f, 0.045f, 0.018f) * L, new Vector3(-20f, 0f, 20f * s)); // tine
+                Part(deer, PrimitiveType.Cylinder, _antler, new Vector3(0.07f * s, 0.41f, 0.25f) * L, new Vector3(0.016f, 0.035f, 0.016f) * L, new Vector3(-60f, 0f, -10f * s)); // back tine
+                Part(deer, PrimitiveType.Cylinder, _brown, new Vector3(0.07f * s, -0.12f, 0.2f) * L, new Vector3(0.04f, 0.1f, 0.04f) * L, new Vector3(-60f, 0f, 0f));  // front leg, stretched forward
+                Part(deer, PrimitiveType.Cylinder, _brown, new Vector3(0.07f * s, -0.12f, -0.2f) * L, new Vector3(0.04f, 0.1f, 0.04f) * L, new Vector3(60f, 0f, 0f)); // hind leg, stretched back
+                Part(deer, PrimitiveType.Sphere, _brown, new Vector3(0.05f * s, 0.32f, 0.3f) * L, new Vector3(0.03f, 0.05f, 0.02f) * L, new Vector3(0f, 0f, 30f * s)); // ear
+            }
+            Part(deer, PrimitiveType.Sphere, _tail, new Vector3(0f, 0.06f, -0.29f) * L, Vector3.one * 0.06f * L, Vector3.zero);                 // tail
+            _deer[t] = hidden;
+            Duel.Log("~Holiday: a " + t.databaseweapondata.weaponName + " from a Knox is a reindeer (length " + L.ToString("F3") + ")");
+        }
+
+        static void Part(GameObject parent, PrimitiveType type, Material mat, Vector3 pos, Vector3 scale, Vector3 euler)
+        {
+            GameObject g = GameObject.CreatePrimitive(type);
+            Collider c = g.GetComponent<Collider>();
+            if (c != null) Object.DestroyImmediate(c);
+            g.layer = parent.layer;
+            g.transform.SetParent(parent.transform, false);
+            g.transform.localPosition = pos;
+            g.transform.localRotation = Quaternion.Euler(euler);
+            g.transform.localScale = scale;
+            Renderer r = g.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        static void Undress(Torpedo t)
+        {
+            List<Renderer> hidden;
+            if (!_deer.TryGetValue(t, out hidden)) return;
+            _deer.Remove(t);
+            if (t == null) return;
+            foreach (Renderer r in hidden) if (r != null) r.enabled = true;
+            Transform d = t.transform.Find("CWMP reindeer");
+            if (d != null) Object.Destroy(d.gameObject);
+        }
+
         /// <summary>One part of the hat: our own mesh, or a primitive (its collider removed: no hits, no raycasts).
         /// The material is a copy of the primitive default material in the part's colour, shared per colour.</summary>
         static void Piece(GameObject parent, string name, Mesh mesh, Color col, ref Material mat) { Piece(parent, name, mesh, col, ref mat, PrimitiveType.Sphere, Vector3.zero, Vector3.one); }
@@ -279,6 +392,15 @@ namespace ColdWatersMP
             _dim = (_dim + 1) % _mats.Length;
             for (int i = 0; i < _mats.Length; i++)
                 if (_mats[i] != null) _mats[i].color = i == _dim ? _base[i] * 0.25f : _base[i];
+        }
+    }
+
+    [HarmonyPatch(typeof(Torpedo), "Update")]
+    static class Patch_Torpedo_Update_Reindeer
+    {
+        static void Postfix(Torpedo __instance)
+        {
+            try { Holiday.CheckMissile(__instance); } catch (System.Exception) { }
         }
     }
 
