@@ -13,10 +13,15 @@ namespace ColdWatersMP
         public const byte G_ZONE = 31, G_REACHED = 32;
 
         // ---- host setting: distance from the runners' start to the zone's centre ----
-        public static readonly string[] DistanceNames = { "Test: 1.5 nm", "10 nm", "15 nm", "20 nm", "30 nm", "40 nm" };
-        static readonly float[] DistanceNm = { 1.5f, 10f, 15f, 20f, 30f, 40f };
+        // In the game's own units (kyd, or km with the metric option; Raf, 4 Dec), round steps.
+        static readonly float[] Steps = { 3f, 20f, 30f, 40f, 60f, 80f };
+        public static int Choices { get { return Steps.Length; } }
         public static int DistanceChoice = 3;
-        public static float HostDistanceNm { get { return DistanceNm[Mathf.Clamp(DistanceChoice, 0, DistanceNm.Length - 1)]; } }
+        static float PerNm { get { return AddFields.metricSystem ? 1.852f : 2.0254f; } }
+        public static string Unit { get { return AddFields.metricSystem ? "km" : "kyd"; } }
+        public static string InUnits(float nm, string fmt) { return (nm * PerNm).ToString(fmt) + " " + Unit; }
+        public static string DistanceName(int c) { c = Mathf.Clamp(c, 0, Steps.Length - 1); return (c == 0 ? "Test: " : "") + Steps[c].ToString("0") + " " + Unit; }
+        public static float HostDistanceNm { get { return Steps[Mathf.Clamp(DistanceChoice, 0, Steps.Length - 1)] / PerNm; } }
         /// <summary>Zone radius: a tenth of the distance, 0.5 to 2 nm.</summary>
         public static float RadiusFor(float distNm) { return Mathf.Clamp(distNm * 0.1f, 0.5f, 2f); }
 
@@ -93,8 +98,8 @@ namespace ColdWatersMP
                 {
                     _told = true;
                     float brg = Mathf.Repeat(Mathf.Atan2(-d.x, -d.z) * Mathf.Rad2Deg, 360f);
-                    Say(IsRunner ? "Breakout: reach the escape zone (circle on the map), " + nm.ToString("F1") + " nm on bearing " + brg.ToString("000") + ". The first of your side inside wins."
-                                 : "Breakout: stop the other side reaching the escape zone (circle on the map), " + nm.ToString("F1") + " nm from you on bearing " + brg.ToString("000") + ".");
+                    Say(IsRunner ? "Breakout: reach the escape zone (circle on the map), " + InUnits(nm, "0.0") + " on bearing " + brg.ToString("000") + ". The first of your side inside wins."
+                                 : "Breakout: stop the other side reaching the escape zone (circle on the map), " + InUnits(nm, "0.0") + " from you on bearing " + brg.ToString("000") + ".");
                 }
                 if (IsRunner && !_reached && !Duel.OwnSunk && nm <= _radiusNm)
                 {

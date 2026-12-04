@@ -76,7 +76,7 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
-            _breakoutDist = Config.Bind("Duel", "BreakoutDistance", 3, "Host, Breakout: escape zone distance, 0 = test (1.5 nm), 1..5 = 10, 15, 20, 30, 40 nm");
+            _breakoutDist = Config.Bind("Duel", "BreakoutDistance", 3, "Host, Breakout: escape zone distance in kyd (km with the metric option): 0 = test (3), 1..5 = 20, 30, 40, 60, 80");
             _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub (Elite difficulty: 51%, two hits); false = the game's damage (warhead / 4)");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
             _engagement = Config.Bind("Match", "Engagement", 0, "Host: 0 = meeting (the sides start off each other's bow), 1 = ambush (one side in formation, the other on its flanks), 2 = pursuit (the other side astern of it), 3 = barrier (the other side in a line across its course ahead)");
@@ -234,7 +234,7 @@ namespace ColdWatersMP
             Ambient.HostLevel = (Ambient.Level)Mathf.Clamp(_traffic.Value, 0, 4);
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
-            Breakout.DistanceChoice = Mathf.Clamp(_breakoutDist.Value, 0, Breakout.DistanceNames.Length - 1);
+            Breakout.DistanceChoice = Mathf.Clamp(_breakoutDist.Value, 0, Breakout.Choices - 1);
         }
 
         void SaveMatchSettings()
@@ -482,8 +482,8 @@ namespace ColdWatersMP
             int escBefore = Breakout.DistanceChoice;
             if (Duel.Engagement == Duel.BreakoutMode)
             {
-                Breakout.DistanceChoice = Stepper("Escape zone", Breakout.DistanceChoice, Breakout.DistanceNames.Length, Breakout.DistanceNames[Breakout.DistanceChoice] + " away");
-                Note("Experimental. A circle on every player's map, " + Breakout.RadiusFor(Breakout.HostDistanceNm).ToString("0.0") + " nm radius. The first vessel of the breaking-out team inside it wins the match for its team; sinking all of them wins it for the others.");
+                Breakout.DistanceChoice = Stepper("Escape zone", Breakout.DistanceChoice, Breakout.Choices, Breakout.DistanceName(Breakout.DistanceChoice) + " away");
+                Note("Experimental. A circle on every player's map, " + Breakout.InUnits(Breakout.RadiusFor(Breakout.HostDistanceNm), "0.0") + " radius. The first vessel of the breaking-out team inside it wins the match for its team; sinking all of them wins it for the others.");
             }
             GUILayout.BeginHorizontal();
             GUILayout.Label("Sketch", GUILayout.Width(110));
