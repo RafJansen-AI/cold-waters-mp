@@ -85,9 +85,15 @@ namespace ColdWatersMP
             GameObject hat = new GameObject("CWMP santa hat");
             hat.layer = hull.gameObject.layer;
             hat.transform.SetParent(holder, false);
-            hat.transform.localPosition = top - new Vector3(0f, r * 0.15f, 0f); // sits down on the sail a little
+            // tilted back so the front of the fur ring rests on the sail top instead of cutting into it (Raf, 4 Dec):
+            // the hat turns about its front edge, which stays at sail-top height
+            const float Tilt = 12f;
+            float ring = r * 1.3f; // fur ring outer radius
+            hat.transform.localRotation = Quaternion.Euler(-Tilt, 0f, 0f);
+            Vector3 front = hat.transform.localRotation * new Vector3(0f, -r * 0.28f, ring); // lowest front point of the ring
+            hat.transform.localPosition = top + new Vector3(0f, 0f, r * 0.3f) - new Vector3(0f, front.y, 0f);
 
-            Vector3 p0 = Vector3.zero, p1 = new Vector3(0f, 1.15f * 0.9f * k, 0f), p2 = new Vector3(0f, 0.75f * k, -0.75f * k); // tip towards the stern (-z)
+            Vector3 p0 = Vector3.zero, p1 = new Vector3(0f, 1.15f * 0.9f * k, 0f), p2 = new Vector3(0.5f * k, 0.72f * k, -0.55f * k); // tip back and off to the side
             Material red = null, white = null;
             Piece(hat, "hat", Tube(p0, p1, p2, r, 0.18f, 40, 20), HatRed, ref red);
             Piece(hat, "fur", Torus(r * 1.02f, r * 0.28f, 32, 12), HatWhite, ref white);
