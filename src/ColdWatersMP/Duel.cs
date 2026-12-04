@@ -890,8 +890,8 @@ namespace ColdWatersMP
             if (OwnVessel() == null) return;
             _hvtTold = true;
             int own = HvtOfTeam(MyTeam);
-            if (own == Session.MyId) Say("You are your team's high-value target: if you are sunk, your team loses.");
-            else if (own >= 0) Say("Protect " + (Opp(own) != null ? Opp(own).Label + "'s " : "the ") + PrettyClass(own) + ": your team's high-value target. If it is sunk, your team loses.");
+            if (own == Session.MyId) { Say("You are your team's high-value target."); Say("If you are sunk, your team loses."); }
+            else if (own >= 0) { Say("Protect " + (Opp(own) != null ? Opp(own).Label + "'s " : "the ") + PrettyClass(own) + ", your team's high-value target."); Say("If it is sunk, your team loses."); }
             foreach (int id in _hvt) if (TeamOf(id) != MyTeam) Say("Their high-value target is a " + PrettyClass(id) + ". Sink it and they lose.");
         }
 

@@ -99,9 +99,10 @@ namespace ColdWatersMP
                     _told = true;
                     float brg = Mathf.Repeat(Mathf.Atan2(-d.x, -d.z) * Mathf.Rad2Deg, 360f);
                     int hvt = Duel.HvtOfTeam(RunnerTeam);
-                    string only = hvt < 0 ? " The first of your side inside wins." : hvt == Duel.Session.MyId ? " Only you count: get inside." : " Only your high-value target counts: escort it in.";
-                    Say(IsRunner ? "Breakout: reach the escape zone (circle on the map), " + InUnits(nm, "0.0") + " on bearing " + brg.ToString("000") + "." + only
-                                 : "Breakout: stop the other side reaching the escape zone (circle on the map), " + InUnits(nm, "0.0") + " from you on bearing " + brg.ToString("000") + ".");
+                    // the message log shows one line per message: short lines (Raf, 4 Dec: the long ones were cut off)
+                    Say("Breakout: escape zone " + InUnits(nm, "0.0") + " away, bearing " + brg.ToString("000") + " (circle on the map).");
+                    if (!IsRunner) Say("Stop the other side reaching it.");
+                    else Say(hvt < 0 ? "The first of your side inside wins." : hvt == Duel.Session.MyId ? "Only you count: get inside." : "Only your high-value target counts: escort it in.");
                 }
                 int escaper = Duel.HvtOfTeam(RunnerTeam); // with an HVT on the breaking-out team, only it can escape
                 if (IsRunner && (escaper < 0 || escaper == Duel.Session.MyId) && !_reached && !Duel.OwnSunk && nm <= _radiusNm)
