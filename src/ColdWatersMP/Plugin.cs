@@ -77,7 +77,7 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
-            _holidayHat = Config.Bind("Display", "HolidayHat", true, "A Santa hat on the Permit's sail from 1 December to 6 January");
+            _holidayHat = Config.Bind("Display", "HolidayHat", true, "A Santa hat on the Permit and Christmas lights on the Knox from 1 December to 6 January");
             Holiday.Enabled = _holidayHat.Value;
             _breakoutDist = Config.Bind("Duel", "BreakoutDistance", 3, "Host, Breakout: escape zone distance in kyd (km with the metric option): 0 = test (3), 1..5 = 20, 30, 40, 60, 80");
             _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub (Elite difficulty: 51%, two hits); false = the game's damage (warhead / 4)");
@@ -330,10 +330,10 @@ namespace ColdWatersMP
                 {
                     _holidayHat.Value = !Holiday.Enabled;
                     Holiday.SetEnabled(_holidayHat.Value);
-                    Log(Holiday.Enabled ? "Holiday cheer: the Permit wears its Santa hat" : "Holiday cheer: bah, humbug (no hats)");
+                    Log(Holiday.Enabled ? "Holiday cheer: hats and lights on" : "Holiday cheer: bah, humbug (no hats)");
                 }
                 GUILayout.EndHorizontal();
-                Note("A Santa hat on every Permit until 6 January, on your screen only.");
+                Note("A Santa hat on every Permit and lights on every Knox until 6 January, on your screen only.");
             }
             GUILayout.Label("To play: both connect here, then Single Mission. Pick any mission and your sub or ship; the host's map, conditions and difficulty are used.");
             GUILayout.Label("Mod " + PluginVersion + (ModHash.Length >= 16 ? ", DLL SHA-256 " + ModHash.Substring(0, 16) + "... (compare with the release page)" : ""));

@@ -19,9 +19,9 @@ namespace ColdWatersMP
             {
                 if (v == null) continue;
                 Transform holder = v.meshHolder != null ? v.meshHolder : v.transform;
-                Transform hat = holder.Find("CWMP santa hat");
-                if (!on && hat != null) Object.Destroy(hat.gameObject);
-                else if (on && hat == null) { try { MaybeHat(v.gameObject); } catch (System.Exception) { } }
+                Transform hat = holder.Find("CWMP santa hat"), lights = holder.Find("CWMP holiday lights");
+                if (!on) { if (hat != null) Object.Destroy(hat.gameObject); if (lights != null) Object.Destroy(lights.gameObject); }
+                else if (hat == null && lights == null) { try { MaybeHat(v.gameObject); } catch (System.Exception) { } }
             }
         }
 
@@ -37,8 +37,9 @@ namespace ColdWatersMP
             if (!Enabled || !Season || go == null) return;
             Vessel v = go.GetComponent<Vessel>();
             if (v == null || v.databaseshipdata == null || v.databaseshipdata.shipPrefabName == null) return;
-            if (!v.databaseshipdata.shipPrefabName.Contains("_ssn_permit")) return;
             Transform holder = v.meshHolder != null ? v.meshHolder : go.transform;
+            if (v.databaseshipdata.shipPrefabName.Contains("_ff_knox")) { Lights(v, holder); return; }
+            if (!v.databaseshipdata.shipPrefabName.Contains("_ssn_permit")) return;
             if (holder.Find("CWMP santa hat") != null) return;
 
             // the hull (largest mesh) gives the length and the top of the sail; the periscope or sail planes its x/z
@@ -83,6 +84,83 @@ namespace ColdWatersMP
             Vector3 tip = Bezier(p0, p1, p2, 1f);
             Piece(hat, "bobble", null, HatWhite, ref white, PrimitiveType.Sphere, tip, Vector3.one * (r * 0.84f));
             Duel.Log("~Holiday: Santa hat on " + v.databaseshipdata.shipPrefabName + " (length " + length.ToString("F2") + ", sail top " + top.ToString("F3") + ")");
+        }
+
+        // ---------- Christmas lights on the Knox (Raf, 4 Dec): the ship dressed overall, bow to mast top to stern ----------
+        static readonly Color[] BulbColors = { new Color(1f, 0.15f, 0.12f), new Color(0.15f, 0.95f, 0.25f), new Color(0.25f, 0.5f, 1f), new Color(1f, 0.82f, 0.2f) };
+
+        static void Lights(Vessel v, Transform holder)
+        {
+            if (holder.Find("CWMP holiday lights") != null) return;
+            MeshFilter hull = null; float hullSize = 0f; Vector3 mast = Vector3.zero; bool haveMast = false; float gunY = float.NaN;
+            foreach (MeshFilter mf in holder.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                float s = mf.sharedMesh.bounds.size.sqrMagnitude * mf.transform.lossyScale.sqrMagnitude;
+                if (s > hullSize) { hullSize = s; hull = mf; }
+                string n = mf.sharedMesh.name.ToLowerInvariant();
+                Vector3 p = holder.InverseTransformPoint(mf.transform.position);
+                if ((n.Contains("sps") || n.Contains("radar")) && (!haveMast || p.y > mast.y)) { mast = p; haveMast = true; }
+                if (n.Contains("127mm_turret")) gunY = p.y;
+            }
+            if (hull == null) return;
+            Vector3 min = Vector3.one * float.MaxValue, max = Vector3.one * float.MinValue;
+            Bounds b = hull.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                Vector3 p = holder.InverseTransformPoint(hull.transform.TransformPoint(c));
+                min = Vector3.Min(min, p); max = Vector3.Max(max, p);
+            }
+            float length = max.z - min.z;
+            if (!haveMast) mast = new Vector3(0f, max.y, (min.z + max.z) / 2f);
+            if (float.IsNaN(gunY)) gunY = max.y * 0.22f;
+            Vector3 top = mast + new Vector3(0f, length * 0.01f, 0f);
+            Vector3 bow = new Vector3(0f, gunY + length * 0.012f, max.z - length * 0.02f);
+            Vector3 stern = new Vector3(0f, gunY * 0.8f, min.z + length * 0.02f);
+
+            GameObject root = new GameObject("CWMP holiday lights");
+            root.layer = hull.gameObject.layer;
+            root.transform.SetParent(holder, false);
+            Material[] mats = new Material[BulbColors.Length];
+            Shader unlit = Shader.Find("Sprites/Default");
+            float bulb = length * 0.0045f, step = length * 0.022f;
+            int count = 0;
+            count += String(root, bow, top, step, bulb, mats, unlit, count);
+            count += String(root, top, stern, step, bulb, mats, unlit, count);
+            root.AddComponent<Twinkle>().Setup(root.transform, mats);
+            Duel.Log("~Holiday: " + count + " Christmas lights on " + v.databaseshipdata.shipPrefabName + " (mast top " + top.ToString("F3") + ", bow " + bow.ToString("F3") + ", stern " + stern.ToString("F3") + ")");
+        }
+
+        /// <summary>Bulbs every step from a to b with a slight sag; colours in turn from where the last string ended.</summary>
+        static int String(GameObject root, Vector3 a, Vector3 b, float step, float size, Material[] mats, Shader unlit, int first)
+        {
+            int n = Mathf.Max(2, Mathf.RoundToInt(Vector3.Distance(a, b) / step));
+            float sag = Vector3.Distance(a, b) * 0.03f;
+            for (int i = 0; i <= n; i++)
+            {
+                float t = i / (float)n;
+                Vector3 p = Vector3.Lerp(a, b, t) - new Vector3(0f, sag * 4f * t * (1f - t), 0f);
+                int ci = (first + i) % BulbColors.Length;
+                GameObject g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Collider c = g.GetComponent<Collider>();
+                if (c != null) Object.DestroyImmediate(c);
+                g.name = "bulb " + ci;
+                g.layer = root.layer;
+                g.transform.SetParent(root.transform, false);
+                g.transform.localPosition = p;
+                g.transform.localScale = Vector3.one * size;
+                Renderer rn = g.GetComponent<Renderer>();
+                if (mats[ci] == null)
+                {
+                    mats[ci] = unlit != null ? new Material(unlit) : new Material(rn.sharedMaterial);
+                    mats[ci].color = BulbColors[ci];
+                }
+                rn.sharedMaterial = mats[ci];
+                rn.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rn.receiveShadows = false;
+            }
+            return n + 1;
         }
 
         /// <summary>One part of the hat: our own mesh, or a primitive (its collider removed: no hits, no raycasts).
@@ -185,6 +263,25 @@ namespace ColdWatersMP
             return m;
         }
     }
+    /// <summary>The lights twinkle: every 0.7 s one of the four colours dims, in turn.</summary>
+    public class Twinkle : MonoBehaviour
+    {
+        Material[] _mats; Color[] _base; float _next; int _dim;
+        public void Setup(Transform root, Material[] mats)
+        {
+            _mats = mats; _base = new Color[mats.Length];
+            for (int i = 0; i < mats.Length; i++) if (mats[i] != null) _base[i] = mats[i].color;
+        }
+        void Update()
+        {
+            if (_mats == null || Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 0.7f;
+            _dim = (_dim + 1) % _mats.Length;
+            for (int i = 0; i < _mats.Length; i++)
+                if (_mats[i] != null) _mats[i].color = i == _dim ? _base[i] * 0.25f : _base[i];
+        }
+    }
+
     [HarmonyPatch(typeof(VesselBuilder), "CreateVessel")]
     static class Patch_CreateVessel_Holiday
     {
