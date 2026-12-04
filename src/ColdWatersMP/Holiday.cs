@@ -54,75 +54,123 @@ namespace ColdWatersMP
             if (sail != null) { Vector3 s = holder.InverseTransformPoint(sail.position); top = new Vector3(s.x, max.y, s.z); }
             else top = new Vector3((min.x + max.x) / 2f, max.y, min.z + (max.z - min.z) * 0.65f);
 
-            float h = length * 0.055f, r = length * 0.017f;
+            // hat A (Raf, 4 Dec): a red tube tapering along a curve that rises, then bends back and down; white fur ring
+            // at the base, white bobble on the tip. Sizes in the proportions of the preview (r 0.42, height 1.15).
+            float r = length * 0.017f, k = r / 0.42f;
             GameObject hat = new GameObject("CWMP santa hat");
             hat.layer = hull.gameObject.layer;
             hat.transform.SetParent(holder, false);
-            hat.transform.localPosition = top - new Vector3(0f, h * 0.08f, 0f); // sits down on the sail a little
-            hat.transform.localRotation = Quaternion.Euler(-18f, 0f, 0f);       // leans back, towards the stern
+            hat.transform.localPosition = top - new Vector3(0f, r * 0.15f, 0f); // sits down on the sail a little
 
+            Vector3 p0 = Vector3.zero, p1 = new Vector3(0f, 1.15f * 0.9f * k, 0f), p2 = new Vector3(0f, 0.75f * k, -0.75f * k); // tip towards the stern (-z)
             Material red = null, white = null;
-            // brim: a flat white cylinder
-            GameObject brim = Shape(PrimitiveType.Cylinder, hat, new Vector3(0f, h * 0.04f, 0f), new Vector3(r * 2.35f, h * 0.06f, r * 2.35f), HatWhite, ref white);
-            // the hat: a red cone
-            GameObject cone = new GameObject("cone");
-            cone.layer = hat.layer;
-            cone.transform.SetParent(hat.transform, false);
-            cone.AddComponent<MeshFilter>().sharedMesh = Cone(r, h, 24);
-            MeshRenderer cr = cone.AddComponent<MeshRenderer>();
-            if (red == null) { red = new Material(brim.GetComponent<Renderer>().sharedMaterial); red.color = HatRed; }
-            cr.sharedMaterial = red;
-            cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            // bobble on the tip
-            Shape(PrimitiveType.Sphere, hat, new Vector3(0f, h, 0f), Vector3.one * (r * 0.75f), HatWhite, ref white);
+            Piece(hat, "hat", Tube(p0, p1, p2, r, 0.18f, 40, 20), HatRed, ref red);
+            Piece(hat, "fur", Torus(r * 1.02f, r * 0.28f, 32, 12), HatWhite, ref white);
+            Vector3 tip = Bezier(p0, p1, p2, 1f);
+            Piece(hat, "bobble", null, HatWhite, ref white, PrimitiveType.Sphere, tip, Vector3.one * (r * 0.84f));
             Duel.Log("~Holiday: Santa hat on " + v.databaseshipdata.shipPrefabName + " (length " + length.ToString("F2") + ", sail top " + top.ToString("F3") + ")");
         }
 
-        static GameObject Shape(PrimitiveType type, GameObject parent, Vector3 pos, Vector3 scale, Color col, ref Material mat)
+        /// <summary>One part of the hat: our own mesh, or a primitive (its collider removed: no hits, no raycasts).
+        /// The material is a copy of the primitive default material in the part's colour, shared per colour.</summary>
+        static void Piece(GameObject parent, string name, Mesh mesh, Color col, ref Material mat) { Piece(parent, name, mesh, col, ref mat, PrimitiveType.Sphere, Vector3.zero, Vector3.one); }
+
+        static void Piece(GameObject parent, string name, Mesh mesh, Color col, ref Material mat, PrimitiveType prim, Vector3 pos, Vector3 scale)
         {
-            GameObject g = GameObject.CreatePrimitive(type);
+            GameObject g = GameObject.CreatePrimitive(prim);
             Collider c = g.GetComponent<Collider>();
-            if (c != null) Object.DestroyImmediate(c); // no hits, no raycasts
+            if (c != null) Object.DestroyImmediate(c);
+            g.name = name;
             g.layer = parent.layer;
             g.transform.SetParent(parent.transform, false);
             g.transform.localPosition = pos;
             g.transform.localScale = scale;
+            if (mesh != null) g.GetComponent<MeshFilter>().sharedMesh = mesh;
             Renderer rn = g.GetComponent<Renderer>();
             if (mat == null) { mat = new Material(rn.sharedMaterial); mat.color = col; }
             rn.sharedMaterial = mat;
             rn.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return g;
         }
 
-        /// <summary>An open cone, both sides drawn: base circle of radius r at y = 0, tip at y = h.</summary>
-        static Mesh Cone(float r, float h, int n)
+        static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t) { float u = 1f - t; return u * u * a + 2f * u * t * b + t * t * c; }
+
+        /// <summary>A tube along the quadratic curve a-b-c (in the y-z plane), radius r at the base tapering to r * rEnd.</summary>
+        static Mesh Tube(Vector3 a, Vector3 b, Vector3 c, float r, float rEnd, int n, int s)
         {
-            // outside and inside get their own vertices, so each side has its own normals
-            Vector3[] v = new Vector3[(n + 1) * 2];
-            int[] tri = new int[n * 6];
-            for (int side = 0; side < 2; side++)
+            Vector3[] v = new Vector3[(n + 1) * (s + 1)];
+            int[] tri = new int[n * s * 6];
+            Vector3 side = Vector3.right;
+            for (int i = 0; i <= n; i++)
             {
-                int o = side * (n + 1);
-                v[o + n] = new Vector3(0f, h, 0f);
-                for (int i = 0; i < n; i++)
+                float t = i / (float)n;
+                Vector3 p = Bezier(a, b, c, t);
+                Vector3 tan = (2f * (1f - t) * (b - a) + 2f * t * (c - b)).normalized;
+                Vector3 nn = Vector3.Cross(tan, side).normalized;
+                float rad = r * (1f - (1f - rEnd) * Mathf.Pow(t, 0.9f));
+                for (int j = 0; j <= s; j++)
                 {
-                    float a = i * Mathf.PI * 2f / n;
-                    v[o + i] = new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
-                    int k = (side * n + i) * 3, j = (i + 1) % n;
-                    if (side == 0) { tri[k] = o + i; tri[k + 1] = o + n; tri[k + 2] = o + j; }
-                    else { tri[k] = o + j; tri[k + 1] = o + n; tri[k + 2] = o + i; }
+                    float ang = j * Mathf.PI * 2f / s;
+                    v[i * (s + 1) + j] = p + rad * (Mathf.Cos(ang) * nn + Mathf.Sin(ang) * side);
                 }
             }
+            int q = 0;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < s; j++)
+                {
+                    int p0 = i * (s + 1) + j, p1 = p0 + s + 1;
+                    tri[q++] = p0; tri[q++] = p1; tri[q++] = p0 + 1;
+                    tri[q++] = p1; tri[q++] = p1 + 1; tri[q++] = p0 + 1;
+                }
+            return TwoSided(v, tri, "CWMP santa hat");
+        }
+
+        /// <summary>A ring in the x-z plane: radius big, tube radius small.</summary>
+        static Mesh Torus(float big, float small, int nu, int nv)
+        {
+            Vector3[] v = new Vector3[(nu + 1) * (nv + 1)];
+            int[] tri = new int[nu * nv * 6];
+            for (int i = 0; i <= nu; i++)
+            {
+                float u = i * Mathf.PI * 2f / nu;
+                Vector3 radial = new Vector3(Mathf.Cos(u), 0f, Mathf.Sin(u));
+                for (int j = 0; j <= nv; j++)
+                {
+                    float w = j * Mathf.PI * 2f / nv;
+                    v[i * (nv + 1) + j] = radial * big + small * (Mathf.Cos(w) * radial + Mathf.Sin(w) * Vector3.up);
+                }
+            }
+            int q = 0;
+            for (int i = 0; i < nu; i++)
+                for (int j = 0; j < nv; j++)
+                {
+                    int p0 = i * (nv + 1) + j, p1 = p0 + nv + 1;
+                    tri[q++] = p0; tri[q++] = p1; tri[q++] = p0 + 1;
+                    tri[q++] = p1; tri[q++] = p1 + 1; tri[q++] = p0 + 1;
+                }
+            return TwoSided(v, tri, "CWMP santa hat fur");
+        }
+
+        /// <summary>Both windings, each on its own copy of the vertices, so whichever faces outward also has outward
+        /// normals (RecalculateNormals follows the winding), and the shape looks right from outside either way.</summary>
+        static Mesh TwoSided(Vector3[] v, int[] tri, string name)
+        {
+            Vector3[] v2 = new Vector3[v.Length * 2];
+            int[] t2 = new int[tri.Length * 2];
+            for (int i = 0; i < v.Length; i++) { v2[i] = v[i]; v2[i + v.Length] = v[i]; }
+            for (int i = 0; i < tri.Length; i += 3)
+            {
+                t2[i] = tri[i]; t2[i + 1] = tri[i + 1]; t2[i + 2] = tri[i + 2];
+                t2[tri.Length + i] = tri[i] + v.Length; t2[tri.Length + i + 1] = tri[i + 2] + v.Length; t2[tri.Length + i + 2] = tri[i + 1] + v.Length;
+            }
             Mesh m = new Mesh();
-            m.name = "CWMP santa hat cone";
-            m.vertices = v;
-            m.triangles = tri;
+            m.name = name;
+            m.vertices = v2;
+            m.triangles = t2;
             m.RecalculateNormals();
             m.RecalculateBounds();
             return m;
         }
     }
-
     [HarmonyPatch(typeof(VesselBuilder), "CreateVessel")]
     static class Patch_CreateVessel_Holiday
     {
