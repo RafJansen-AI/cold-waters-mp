@@ -94,7 +94,7 @@ namespace ColdWatersMP
             {
                 Vector3 d = own.transform.position - _centre; d.y = 0f;
                 float nm = d.magnitude / Duel.UnitsPerNm;
-                if (!_told)
+                if (!_told && Duel.InCombat)
                 {
                     _told = true;
                     float brg = Mathf.Repeat(Mathf.Atan2(-d.x, -d.z) * Mathf.Rad2Deg, 360f);

@@ -886,7 +886,7 @@ namespace ColdWatersMP
         /// <summary>Once per match, after the placement: who is whose HVT.</summary>
         static void TellHvt()
         {
-            if (_hvtTold || !HvtActive || !PlacementApplied) return;
+            if (_hvtTold || !HvtActive || !PlacementApplied || !InCombat) return;
             if (OwnVessel() == null) return;
             _hvtTold = true;
             int own = HvtOfTeam(MyTeam);
@@ -1172,6 +1172,20 @@ namespace ColdWatersMP
             Log("Waiting for " + (InGame.Count == 1 ? "the opponent" : "the other players") + " to reach battlestations (Ctrl+F8: start anyway)");
             return false;
         }
+
+        /// <summary>Past battlestations with the HUD up for 2 s: the game's message log shows what we say (messages sent on
+        /// the briefing screen were lost, Raf 4 Dec).</summary>
+        public static bool InCombat
+        {
+            get
+            {
+                bool now = InDuel && _ownAtStations && _heldStations == null && GameDataManager.HUDActive;
+                if (!now) { _combatSince = -1f; return false; }
+                if (_combatSince < 0f) _combatSince = Time.realtimeSinceStartup;
+                return Time.realtimeSinceStartup - _combatSince >= 2f;
+            }
+        }
+        static float _combatSince = -1f;
 
         public static void ReleaseStations(string why)
         {
