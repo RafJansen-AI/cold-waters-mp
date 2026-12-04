@@ -265,7 +265,8 @@ namespace ColdWatersMP
             try
             {
                 foreach (System.Net.IPAddress a in System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName()))
-                    if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a)) list.Add(a.ToString());
+                    if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a)
+                        && !a.ToString().StartsWith("169.254.")) list.Add(a.ToString()); // 169.254: Windows' fallback address, unreachable
             }
             catch (System.Exception) { }
             _ownAddresses = list.Count > 0 ? string.Join(", ", list.ToArray()) : "unknown (see your VPN tool)";
@@ -276,10 +277,6 @@ namespace ColdWatersMP
         void ConnectionSection()
         {
             bool connected = _session.State == SessionState.Ready;
-            if (Fingerprint.LocalDeviations.Count > 0)
-                GUILayout.Label("Your DotMod data differs from DotMod v0.4c in " + Fingerprint.LocalDeviations.Count + " file(s), e.g. " + Fingerprint.LocalDeviations[0] + ". In JSGME, disable and enable DotMod to restore it.");
-            GUILayout.Label("Mod " + PluginVersion + (ModHash.Length >= 16 ? ", DLL SHA-256 " + ModHash.Substring(0, 16) + "... (compare with the release page)" : ""));
-            GUILayout.Label("Status: " + _session.Status + (_session.Transport.IsConnected ? "  (" + _session.Transport.RttMs.ToString("F0") + " ms)" : ""));
             bool host = _role.Value.Trim().ToLowerInvariant() != "client";
             GUILayout.BeginHorizontal();
             GUILayout.Label("I am the", GUILayout.Width(110));
@@ -320,13 +317,13 @@ namespace ColdWatersMP
             if (GUILayout.Button("Close", GUILayout.Width(100))) { _showSettings = false; _confirmDisconnect = false; }
             GUILayout.EndHorizontal();
             GUILayout.Label("To play: both connect here, then Single Mission. Pick any mission and your sub or ship; the host's map, conditions and difficulty are used.");
-            GUILayout.Space(6);
+            GUILayout.Label("Mod " + PluginVersion + (ModHash.Length >= 16 ? ", DLL SHA-256 " + ModHash.Substring(0, 16) + "... (compare with the release page)" : ""));
         }
 
         /// <summary>The players in the session by team. Everyone can switch their own team; the host can move anyone.</summary>
         void PlayersSection()
         {
-            if (_session.PlayerCount == 0) return;
+            if (_session.PlayerCount == 0) { GUILayout.Label("Nobody connected yet: start hosting or join on the Connect tab."); return; }
             GUILayout.Label("Players (" + _session.PlayerCount + " of " + Session.MaxPlayers + "):");
             for (int team = 0; team < 2; team++)
             {
@@ -355,7 +352,6 @@ namespace ColdWatersMP
             }
             if (_session.PlayerCount > 2)
                 GUILayout.Label("Battle (test): every other vessel is a contact, teammates too (nothing is shared). Two teams fight it out; with everyone on one team, it is every sub for itself.");
-            GUILayout.Space(6);
         }
 
         /// <summary>The window's content scrolls inside a window no taller than the screen (Raf, 29 Nov: with three players
@@ -373,21 +369,80 @@ namespace ColdWatersMP
             GUI.DragWindow();
         }
 
+        // ---------- window body: a header (status, DotMod warning), then tabs (Raf, 4 Dec: one long column was hard to oversee) ----------
+        static int _tab;
+        static bool _showDeviations, _showSketch = true;
+        static readonly string[] HostTabs = { "Connect", "Players", "Map", "Battle", "Rules" };
+        static readonly string[] ClientTabs = { "Connect", "Players", "Host's match" };
+
         void SettingsBody()
         {
-            ConnectionSection();
-            PlayersSection();
-            if (!_session.IsHost)
+            GUILayout.Label("Status: " + _session.Status + (_session.Transport.IsConnected ? "  (" + _session.Transport.RttMs.ToString("F0") + " ms)" : ""));
+            if (Fingerprint.LocalDeviations.Count > 0)
             {
-                GUILayout.Label("The host picks the map and conditions.");
-                GUILayout.Label(Match.HaveHostMatch ? "Host's match: " + Match.LastSummary : "Nothing from the host yet: it arrives when the host starts its mission.");
-                GUILayout.Label("Pick any mission and your sub or ship as usual; the host's map replaces your mission's.");
-                if (Match.HaveHostMatch) GUILayout.Label("Pause: " + (Match.PauseBoth ? "Esc pauses both" : "blocked") + ". Time compression: " + (Match.TimeCompressionAllowed ? "when both ask" : "off") + ". Reduced Visibility: " + (Match.ReducedVisibility ? "on" : "off") + ". Second chance: " + (Match.SecondChance ? "on" : "off") + ". Three torpedo hits sink a sub: " + (Match.ThreeHits ? "on" : "off") + ".");
-                return;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Your DotMod data differs from DotMod v0.4c in " + Fingerprint.LocalDeviations.Count + " file(s).");
+                if (GUILayout.Button(_showDeviations ? "hide" : "details", GUILayout.Width(70))) _showDeviations = !_showDeviations;
+                GUILayout.EndHorizontal();
+                if (_showDeviations)
+                {
+                    int n = Mathf.Min(10, Fingerprint.LocalDeviations.Count);
+                    for (int i = 0; i < n; i++) GUILayout.Label("   " + Fingerprint.LocalDeviations[i]);
+                    if (Fingerprint.LocalDeviations.Count > n) GUILayout.Label("   ... and " + (Fingerprint.LocalDeviations.Count - n) + " more (full list in the log)");
+                    GUILayout.Label("In JSGME, disable and enable DotMod to restore it.");
+                }
             }
-            GUILayout.Label("Map: the single mission you start (its ships are removed).");
-            int before = (int)Match.Conditions * 1000 + Match.Weather * 100 + Match.SeaState * 10 + Match.Layer + Match.Duct * 7 + Match.TimeChoice * 13 + Match.AmbientChoice * 100000;
+            // before hosting starts, the role picked on the Connect tab decides (so the host can set up the match first)
+            bool host = _session.State == SessionState.Idle ? _role.Value.Trim().ToLowerInvariant() != "client" : _session.IsHost;
+            string[] names = (string[])(host ? HostTabs : ClientTabs).Clone();
+            if (_session.PlayerCount > 0) names[1] = "Players (" + _session.PlayerCount + ")";
+            if (_tab >= names.Length) _tab = 0;
+            _tab = GUILayout.Toolbar(_tab, names);
+            GUILayout.Space(6);
+
+            int before = MatchKey();
             float rangeBefore = Duel.RangeMinNm * 100f + Duel.RangeMaxNm;
+            bool otherBefore = false;
+            if (_tab == 0) ConnectionSection();
+            else if (_tab == 1) PlayersSection();
+            else if (!host) HostMatchTab();
+            else if (_tab == 2) MapTab();
+            else if (_tab == 3) otherBefore = BattleTab();
+            else if (_tab == 4) otherBefore = RulesTab();
+            if (otherBefore || MatchKey() != before || rangeBefore != Duel.RangeMinNm * 100f + Duel.RangeMaxNm) SaveMatchSettings();
+        }
+
+        static int MatchKey()
+        {
+            return (int)Match.Conditions * 1000 + Match.Weather * 100 + Match.SeaState * 10 + Match.Layer + Match.Duct * 7 + Match.TimeChoice * 13 + Match.AmbientChoice * 100000
+                + (int)Ambient.HostLevel * 7000000;
+        }
+
+        /// <summary>Client: what the host sent, read only.</summary>
+        void HostMatchTab()
+        {
+            GUILayout.Label("The host picks the map, conditions and rules; pick any mission and your sub or ship as usual.");
+            if (!Match.HaveHostMatch) { GUILayout.Label("Nothing from the host yet: it arrives when the host starts its mission."); return; }
+            GUILayout.Label("Map: " + Match.LastSummary);
+            InfoRow("Pause", Match.PauseBoth ? "Esc pauses both" : "Blocked");
+            InfoRow("Time compr.", Match.TimeCompressionAllowed ? "When both ask" : "Off");
+            InfoRow("Visibility", Match.ReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off");
+            InfoRow("Ships", Match.SecondChance ? "Second chance (no one-shot)" : "Can be one-shot");
+            InfoRow("Subs", Match.ThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage");
+            GUILayout.Label("Difficulty: the host's.");
+        }
+
+        static void InfoRow(string label, string text)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(110));
+            GUILayout.Label(text);
+            GUILayout.EndHorizontal();
+        }
+
+        void MapTab()
+        {
+            GUILayout.Label("Map: the single mission you start (its ships are removed).");
             string[] modes = { "As the mission says", "Random (same for both)", "Custom" };
             Match.Conditions = (Match.CondMode)Stepper("Conditions", (int)Match.Conditions, 3, modes[(int)Match.Conditions]);
             if (Match.Conditions == Match.CondMode.Custom)
@@ -404,15 +459,28 @@ namespace ColdWatersMP
                 Match.AmbientChoice = Stepper("Ambient noise", Mathf.Clamp(Match.AmbientChoice, 0, Match.AmbientChoices), Match.AmbientChoices + 1,
                     Match.AmbientChoice == 0 ? "From sea and weather" : Match.AmbientDb(Match.AmbientChoice).ToString("0") + " dB (ignores weather)");
             }
-            // Start range band, in the game's units (kyd, or km with the metric option); stored in nm. The actual
-            // range is random inside the band and not shown to anyone.
+            else GUILayout.Label(Match.Conditions == Match.CondMode.Random ? "Weather, sea, layers and time are rolled at random, the same for every player."
+                                                                            : "Weather, sea, layers and time come from the mission you start.");
+            Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
+            GUILayout.Label("Settings apply from the next mission start.");
+            if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);
+        }
+
+        /// <summary>Engagement type, formation, sketch and the start range band. Returns true when something not in the
+        /// match key changed (so the settings are saved).</summary>
+        bool BattleTab()
+        {
             int engBefore = Duel.Engagement * 10 + Duel.AmbushFormation;
             Duel.Engagement = Stepper("Engagement", Duel.Engagement, Duel.EngagementNames.Length, Duel.EngagementNames[Duel.Engagement]);
-            if (Duel.Engagement >= 1)
+            if (Duel.Engagement >= 1) // Meeting has no formation
                 Duel.AmbushFormation = Stepper("In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
-            Texture2D pic = null;
-            try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }
             GUILayout.BeginHorizontal();
+            GUILayout.Label("Sketch", GUILayout.Width(110));
+            if (GUILayout.Button(_showSketch ? "hide" : "show", GUILayout.Width(70))) _showSketch = !_showSketch;
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            Texture2D pic = null;
+            if (_showSketch) try { pic = EngagementPicture.For(Duel.Engagement); } catch (System.Exception) { }
             if (pic != null)
             {
                 GUILayout.Label(pic, GUILayout.Width(EngagementPicture.Width), GUILayout.Height(EngagementPicture.Height));
@@ -431,27 +499,40 @@ namespace ColdWatersMP
             }
             GUILayout.Label(EngagementPicture.Caption(Duel.Engagement, Duel.AmbushFormation, Duel.MyTeam));
             GUILayout.EndHorizontal();
-            if (engBefore != Duel.Engagement * 10 + Duel.AmbushFormation) rangeBefore = -1f; // force a save
+            // Start range band, in the game's units (kyd, or km with the metric option); stored in nm. The actual
+            // range is random inside the band and not shown to anyone. One row: Range < lo > to < hi >.
             bool metric = AddFields.metricSystem;
             float perNm = metric ? 1.852f : 2.0254f; string unit = metric ? " km" : " kyd";
             int lo = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMinNm * perNm)), hi = System.Math.Max(1, Mathf.RoundToInt(Duel.RangeMaxNm * perNm));
-            int nlo = Stepper("Range from", lo - 1, 40, lo + unit) + 1;
-            int nhi = Stepper("Range to", hi - 1, 50, hi + unit) + 1;
+            int nlo = lo, nhi = hi;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Range", GUILayout.Width(110));
+            if (GUILayout.Button("<", GUILayout.Width(28))) nlo = lo > 1 ? lo - 1 : 40;
+            GUILayout.Label(lo.ToString(), GUILayout.Width(34));
+            if (GUILayout.Button(">", GUILayout.Width(28))) nlo = lo < 40 ? lo + 1 : 1;
+            GUILayout.Label("to", GUILayout.Width(22));
+            if (GUILayout.Button("<", GUILayout.Width(28))) nhi = hi > 1 ? hi - 1 : 50;
+            GUILayout.Label(hi.ToString(), GUILayout.Width(34));
+            if (GUILayout.Button(">", GUILayout.Width(28))) nhi = hi < 50 ? hi + 1 : 1;
+            GUILayout.Label(unit.Trim());
+            GUILayout.EndHorizontal();
             if (nlo != lo) { Duel.RangeMinNm = nlo / perNm; if (Duel.RangeMaxNm < Duel.RangeMinNm) Duel.RangeMaxNm = Duel.RangeMinNm; }
             if (nhi != hi) { Duel.RangeMaxNm = nhi / perNm; if (Duel.RangeMinNm > Duel.RangeMaxNm) Duel.RangeMinNm = Duel.RangeMaxNm; }
-            bool pb = Match.HostPauseBoth, tc = Match.HostAllowTC, rv = Match.HostReducedVisibility, sc = Match.HostSecondChance, th = Match.HostThreeHits; Ambient.Level tl = Ambient.HostLevel;
+            GUILayout.Label("The start range is random inside this band and not shown to anyone.");
+            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation;
+        }
+
+        bool RulesTab()
+        {
+            bool pb = Match.HostPauseBoth, tc = Match.HostAllowTC, rv = Match.HostReducedVisibility, sc = Match.HostSecondChance, th = Match.HostThreeHits;
             Match.HostPauseBoth = Stepper("Pause", Match.HostPauseBoth ? 1 : 0, 2, Match.HostPauseBoth ? "Esc pauses both" : "Blocked") == 1;
             Match.HostAllowTC = Stepper("Time compr.", Match.HostAllowTC ? 1 : 0, 2, Match.HostAllowTC ? "When both ask" : "Off") == 1;
             Match.HostReducedVisibility = Stepper("Visibility", Match.HostReducedVisibility ? 1 : 0, 2, Match.HostReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off") == 1;
             Match.HostSecondChance = Stepper("Ships", Match.HostSecondChance ? 1 : 0, 2, Match.HostSecondChance ? "Second chance (no one-shot)" : "Can be one-shot") == 1;
             Match.HostThreeHits = Stepper("Subs", Match.HostThreeHits ? 1 : 0, 2, Match.HostThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage") == 1;
-            Ambient.HostLevel = (Ambient.Level)Stepper("Traffic", (int)Ambient.HostLevel, 5, Ambient.LevelText(Ambient.HostLevel));
-            if (pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits || tl != Ambient.HostLevel) rangeBefore = -1f; // force a save
-            GUILayout.Label("Difficulty: yours (set it in the game options); the client uses it too. Contact noise is not scaled by difficulty in duels.");
+            GUILayout.Label("Difficulty: yours (set it in the game options); every player uses it. Contact noise is not scaled by difficulty in duels.");
             GUILayout.Label("Settings apply from the next mission start.");
-            if (Match.LastSummary.Length > 0) GUILayout.Label("Last match: " + Match.LastSummary);
-            int after = (int)Match.Conditions * 1000 + Match.Weather * 100 + Match.SeaState * 10 + Match.Layer + Match.Duct * 7 + Match.TimeChoice * 13 + Match.AmbientChoice * 100000;
-            if (after != before || rangeBefore != Duel.RangeMinNm * 100f + Duel.RangeMaxNm) SaveMatchSettings();
+            return pb != Match.HostPauseBoth || tc != Match.HostAllowTC || rv != Match.HostReducedVisibility || sc != Match.HostSecondChance || th != Match.HostThreeHits;
         }
 
         void OnGUI()
