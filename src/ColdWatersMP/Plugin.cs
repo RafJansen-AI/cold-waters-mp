@@ -35,6 +35,7 @@ namespace ColdWatersMP
         ConfigEntry<bool> _pauseBoth, _allowTC;
         ConfigEntry<bool> _reducedVis, _secondChance, _threeHits;
         ConfigEntry<int> _breakoutDist;
+        ConfigEntry<bool> _holidayHat;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
         Rect _settingsRect = new Rect(540, 10, 470, 520);
@@ -76,6 +77,8 @@ namespace ColdWatersMP
             _allowTC = Config.Bind("Match", "TimeCompression", true, "Host: allow time compression when both players ask for it");
             _reducedVis = Config.Bind("Match", "ReducedVisibility", true, "Host: DotMod Reduced Visibility (denser underwater fog) for both players; false = clear water");
             _secondChance = Config.Bind("Match", "SecondChance", true, "Host: DotMod second chance for player ships (under 3% damage, a sinking hit leaves 90-99% instead); false = a big enough hit sinks it");
+            _holidayHat = Config.Bind("Display", "HolidayHat", true, "A Santa hat on the Permit's sail from 1 December to 6 January");
+            Holiday.Enabled = _holidayHat.Value;
             _breakoutDist = Config.Bind("Duel", "BreakoutDistance", 3, "Host, Breakout: escape zone distance in kyd (km with the metric option): 0 = test (3), 1..5 = 20, 30, 40, 60, 80");
             _threeHits = Config.Bind("Match", "ThreeHitsSinkSub", true, "Host: a torpedo hit on a sub does at least 34% of its hull, so three hits sink any sub (Elite difficulty: 51%, two hits); false = the game's damage (warhead / 4)");
             _traffic = Config.Bind("Match", "NeutralTraffic", 1, "Host: neutral traffic (merchants, fishing boats, whales): 0 off, 1 random, 2 low, 3 medium, 4 high");
