@@ -10,7 +10,7 @@ using System.Text;
 
 namespace ColdWatersMP
 {
-    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Chat = 4, Roster = 5, TeamPick = 6, Game = 10, GameFrom = 11 }
+    public enum MsgType : byte { Hello = 1, Welcome = 2, Reject = 3, Chat = 4, Roster = 5, TeamPick = 6, Rename = 7, Game = 10, GameFrom = 11 }
 
     public enum SessionState { Idle, Listening, Connecting, Handshaking, Ready, Rejected }
 
@@ -87,7 +87,27 @@ namespace ColdWatersMP
         /// <summary>The player number of the sender of the game message being handled (inside GameMessage).</summary>
         public int LastSender { get; private set; }
 
-        readonly string _localName;
+        string _localName;
+        public static string CleanName(string s)
+        {
+            s = (s ?? "").Trim();
+            if (s.Length > 24) s = s.Substring(0, 24).Trim();
+            return s.Length == 0 ? "Player" : s;
+        }
+
+        /// <summary>Change our name (Raf, 4 Dec): the host renames itself and sends the roster; a client asks the host.</summary>
+        public void Rename(string name)
+        {
+            name = CleanName(name);
+            if (name == _localName) return;
+            _localName = name;
+            if (IsHost)
+            {
+                PlayerInfo me = Players.Find(x => x.Id == MyId);
+                if (me != null) { me.Name = name; SendRoster(); FireRoster(); }
+            }
+            else if (State == SessionState.Ready) Transport.Send(0, Build(MsgType.Rename, w => w.Write(name)), true);
+        }
         readonly string _pluginVersion;
         readonly Dictionary<string, string> _fingerprint; // name -> hash
         /// <summary>Session password ("" = none). Only a hash is sent; the host refuses a client whose hash differs.</summary>
@@ -354,6 +374,18 @@ namespace ColdWatersMP
                 case MsgType.TeamPick:
                     if (c.PlayerId >= 0) SetTeam(c.PlayerId, r.ReadByte());
                     break;
+                case MsgType.Rename:
+                {
+                    if (c.PlayerId < 0) return;
+                    string name = CleanName(r.ReadString());
+                    PlayerInfo p = Players.Find(x => x.Id == c.PlayerId);
+                    if (p == null || p.Name == name) return;
+                    _log(p.Name + " is now called " + name);
+                    p.Name = name; c.Name = name;
+                    SendRoster();
+                    FireRoster();
+                    break;
+                }
                 case MsgType.Chat:
                 {
                     if (c.PlayerId < 0) return;

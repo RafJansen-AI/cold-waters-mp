@@ -326,12 +326,25 @@ namespace ColdWatersMP
         /// <summary>The players in the session by team. Everyone can switch their own team; the host can move anyone.</summary>
         void PlayersSection()
         {
+            // your name: used at the next connect, and sent at once while connected (Raf, 4 Dec)
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Your name", GUILayout.Width(110));
+            _nameEdit = GUILayout.TextField(_nameEdit ?? _playerName.Value, 24, GUILayout.Width(180));
+            bool changed = Session.CleanName(_nameEdit) != Session.CleanName(_playerName.Value);
+            if (GUILayout.Button(changed ? "Set" : "set", GUILayout.Width(50)) && changed)
+            {
+                _playerName.Value = Session.CleanName(_nameEdit); _nameEdit = _playerName.Value;
+                _session.Rename(_playerName.Value);
+                Log("Your name is now " + _playerName.Value);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(4);
             if (_session.PlayerCount == 0) { GUILayout.Label("Nobody connected yet: start hosting or join on the Connect tab."); return; }
             GUILayout.Label("Players (" + _session.PlayerCount + " of " + Session.MaxPlayers + "):");
             for (int team = 0; team < 2; team++)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(team == 0 ? "Team A" : "Team B", GUILayout.Width(110));
+                GUILayout.Label(team == 0 ? "Team A" : "Team B", GUILayout.Width(60));
                 GUILayout.BeginVertical();
                 bool any = false;
                 foreach (PlayerInfo p in _session.Players.ToArray())
@@ -342,13 +355,13 @@ namespace ColdWatersMP
                     string who = p.Name + (p.Id == 0 ? " (host)" : "") + (p.Id == _session.MyId ? " (you)" : "")
                                + (p.Id != 0 && _session.IsHost ? "  " + p.RttMs.ToString("F0") + " ms" : "");
                     if (Duel.IsHvt(p.Id) || (_session.IsHost && Duel.LobbyHvt.Contains(p.Id))) who += "  [HVT]";
-                    GUILayout.Label(who, GUILayout.Width(240));
-                    if ((p.Id == _session.MyId || _session.IsHost) && GUILayout.Button(team == 0 ? "to B" : "to A", GUILayout.Width(60)))
+                    GUILayout.Label(who, GUILayout.Width(200));
+                    if ((p.Id == _session.MyId || _session.IsHost) && GUILayout.Button(team == 0 ? "to B" : "to A", GUILayout.Width(50)))
                     {
                         Log("~Team button: " + p.Name + " to " + (team == 0 ? "B" : "A"));
                         _session.PickTeam(p.Id, 1 - team);
                     }
-                    if (_session.IsHost && GUILayout.Button(Duel.LobbyHvt.Contains(p.Id) ? "no HVT" : "HVT", GUILayout.Width(70)))
+                    if (_session.IsHost && GUILayout.Button(Duel.LobbyHvt.Contains(p.Id) ? "no HVT" : "HVT", GUILayout.Width(62)))
                         Duel.ToggleLobbyHvt(p.Id, p.Team);
                     GUILayout.EndHorizontal();
                 }
@@ -378,6 +391,7 @@ namespace ColdWatersMP
 
         // ---------- window body: a header (status, DotMod warning), then tabs (Raf, 4 Dec: one long column was hard to oversee) ----------
         static int _tab;
+        string _nameEdit;
         static bool _showDeviations, _showSketch = true;
         static readonly string[] HostTabs = { "Connect", "Players", "Map", "Battle", "Rules" };
         static readonly string[] ClientTabs = { "Connect", "Players", "Host's match" };
