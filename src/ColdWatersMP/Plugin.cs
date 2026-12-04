@@ -341,18 +341,22 @@ namespace ColdWatersMP
                     GUILayout.BeginHorizontal();
                     string who = p.Name + (p.Id == 0 ? " (host)" : "") + (p.Id == _session.MyId ? " (you)" : "")
                                + (p.Id != 0 && _session.IsHost ? "  " + p.RttMs.ToString("F0") + " ms" : "");
+                    if (Duel.IsHvt(p.Id) || (_session.IsHost && Duel.LobbyHvt.Contains(p.Id))) who += "  [HVT]";
                     GUILayout.Label(who, GUILayout.Width(240));
                     if ((p.Id == _session.MyId || _session.IsHost) && GUILayout.Button(team == 0 ? "to B" : "to A", GUILayout.Width(60)))
                     {
                         Log("~Team button: " + p.Name + " to " + (team == 0 ? "B" : "A"));
                         _session.PickTeam(p.Id, 1 - team);
                     }
+                    if (_session.IsHost && GUILayout.Button(Duel.LobbyHvt.Contains(p.Id) ? "no HVT" : "HVT", GUILayout.Width(70)))
+                        Duel.ToggleLobbyHvt(p.Id, p.Team);
                     GUILayout.EndHorizontal();
                 }
                 if (!any) GUILayout.Label("-");
                 GUILayout.EndVertical();
                 GUILayout.EndHorizontal();
             }
+            if (_session.IsHost) Note("HVT (high-value target, one per team): if it is sunk or its player leaves, its team loses. In Breakout only the breaking-out team's HVT can escape. Each side is told the other's HVT class at the start, not which contact it is.");
             if (_session.PlayerCount > 2)
                 GUILayout.Label("Battle (test): every other vessel is a contact, teammates too (nothing is shared). Two teams fight it out; with everyone on one team, it is every sub for itself.");
         }

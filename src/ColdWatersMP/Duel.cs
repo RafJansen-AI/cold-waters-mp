@@ -471,6 +471,7 @@ namespace ColdWatersMP
                 }, true);
                 TakePlacement(ids, pos, hdg, seq);
                 Log((InGame.Count == 1 ? "Duel" : "Battle") + ": start positions set (random range in the host's band)");
+                try { HostSendHvt(); } catch (System.Exception ex) { Log("~HVT send failed: " + ex.Message); }
             }
             ApplyPlacement();
             Session.SendGame(G_INMISSION, w => w.Write(true), true);
@@ -820,6 +821,80 @@ namespace ColdWatersMP
             Breakout.HostSet(zone, rad, runTeam);
         }
 
+        // ---------- high-value targets (Raf, 4 Dec): one per team, picked by the host in the lobby ----------
+        // If a team's HVT sinks (or its player leaves), that team loses, whatever else is afloat. In Breakout only the
+        // breaking-out team's HVT counts for the escape. Each side is told the other side's HVT class, not which contact.
+        public const byte G_HVT = 33;
+        public static readonly HashSet<int> LobbyHvt = new HashSet<int>(); // host: player ids marked in the Players tab
+        static readonly List<int> _hvt = new List<int>();
+        static int _hvtSeq = -1;
+        static bool _hvtTold;
+
+        /// <summary>Host, Players tab: mark or unmark; a second mark on the same team moves it.</summary>
+        public static void ToggleLobbyHvt(int id, int team)
+        {
+            if (LobbyHvt.Remove(id)) return;
+            if (Session != null) foreach (PlayerInfo p in Session.Players.ToArray()) if (p.Team == team && p.Id != id) LobbyHvt.Remove(p.Id);
+            LobbyHvt.Add(id);
+        }
+
+        static bool HvtActive { get { return InDuel && Session != null && _hvt.Count > 0 && _hvtSeq == (Session.IsHost ? Match.SentSeq : Match.AppliedSeq); } }
+        public static bool IsHvt(int id) { return HvtActive && _hvt.Contains(id); }
+
+        static int TeamOf(int id) { return id == Session.MyId ? MyTeam : (Opp(id) != null ? Opp(id).Team : -1); }
+        /// <summary>The HVT of a lobby team in this match, or -1.</summary>
+        public static int HvtOfTeam(int team) { if (!HvtActive) return -1; foreach (int id in _hvt) if (TeamOf(id) == team) return id; return -1; }
+
+        static string PrettyClass(int id)
+        {
+            try
+            {
+                DatabaseShipData[] db = UIFunctions.globaluifunctions.database.databaseshipdata;
+                if (id == Session.MyId) { Vessel v = OwnVessel(); return v != null ? v.databaseshipdata.shipclass : "vessel"; }
+                Opponent o = Opp(id);
+                return o != null && o.Class >= 0 && o.Class < db.Length ? db[o.Class].shipclass : "vessel";
+            }
+            catch (System.Exception) { return "vessel"; }
+        }
+
+        /// <summary>Host, after the placement: the marked players in this mission, at most one per team, to everyone.</summary>
+        static void HostSendHvt()
+        {
+            List<int> list = new List<int>(); HashSet<int> teams = new HashSet<int>();
+            List<int> inMission = new List<int>(); inMission.Add(Session.MyId); foreach (Opponent o in InGame) inMission.Add(o.Id);
+            foreach (int id in inMission) if (LobbyHvt.Contains(id) && teams.Add(TeamOf(id))) list.Add(id);
+            int seq = Match.SentSeq;
+            Session.SendGame(G_HVT, w => { w.Write(seq); w.Write(list.Count); foreach (int id in list) w.Write(id); }, true);
+            TakeHvt(seq, list);
+        }
+
+        static void TakeHvt(int seq, List<int> ids)
+        {
+            _hvt.Clear(); _hvt.AddRange(ids); _hvtSeq = seq; _hvtTold = false;
+            if (ids.Count > 0) Log("~High-value targets this match: player(s) " + string.Join(", ", ids.ConvertAll(i => i.ToString()).ToArray()));
+        }
+
+        static bool OnHvtMessage(BinaryReader r)
+        {
+            int seq = r.ReadInt32(), n = r.ReadInt32();
+            if (n < 0 || n > 8) throw new IOException("bad HVT message");
+            List<int> ids = new List<int>(); for (int i = 0; i < n; i++) ids.Add(r.ReadInt32());
+            if (!Session.IsHost) TakeHvt(seq, ids);
+            return true;
+        }
+
+        /// <summary>Once per match, after the placement: who is whose HVT.</summary>
+        static void TellHvt()
+        {
+            if (_hvtTold || !HvtActive || !PlacementApplied) return;
+            if (OwnVessel() == null) return;
+            _hvtTold = true;
+            int own = HvtOfTeam(MyTeam);
+            if (own == Session.MyId) Say("You are your team's high-value target: if you are sunk, your team loses.");
+            else if (own >= 0) Say("Protect " + (Opp(own) != null ? Opp(own).Label + "'s " : "the ") + PrettyClass(own) + ": your team's high-value target. If it is sunk, your team loses.");
+            foreach (int id in _hvt) if (TeamOf(id) != MyTeam) Say("Their high-value target is a " + PrettyClass(id) + ". Sink it and they lose.");
+        }
+
         /// <summary>A runner reached the escape zone: the match is over, a win for the runners' team.</summary>
         public static void OnBreakout(int id)
         {
@@ -1146,9 +1221,22 @@ namespace ColdWatersMP
             int mine = GroupOf(Session.MyId, MyTeam);
             if (!_ownSunk) alive.Add(mine);
             foreach (Opponent o in InGame) if (!o.Sunk && o.Puppet != null && _opps.ContainsKey(o.Id)) alive.Add(GroupOf(o.Id, o.Team));
+            // a group whose HVT is sunk or gone is out, whatever else of it is afloat
+            int lostHvt = -1; bool ownHvtLost = false;
+            if (HvtActive)
+                foreach (int id in _hvt)
+                {
+                    bool lost = id == Session.MyId ? _ownSunk : (Opp(id) == null || Opp(id).Sunk || Opp(id).Puppet == null || !_opps.ContainsKey(id));
+                    if (!lost) continue;
+                    int g = GroupOf(id, TeamOf(id));
+                    alive.Remove(g);
+                    if (g == mine) ownHvtLost = true; else if (lostHvt < 0) lostHvt = id;
+                }
             if (alive.Count > 1) return;
             string what;
-            if (alive.Count == 0) what = InGame.Count == 1 ? "DRAW: both vessels lost" : "DRAW: every vessel lost";
+            if (alive.Count == 1 && alive.Contains(mine) && lostHvt >= 0) what = "VICTORY: the enemy's high-value target (" + PrettyClass(lostHvt) + ") is lost";
+            else if (alive.Count == 1 && !alive.Contains(mine) && ownHvtLost) what = "DEFEAT: our high-value target was lost";
+            else if (alive.Count == 0) what = InGame.Count == 1 ? "DRAW: both vessels lost" : "DRAW: every vessel lost";
             else if (alive.Contains(mine)) what = InGame.Count == 1 ? (InGame[0].Sunk ? "VICTORY: the opponent's " + InGame[0].ClassName + " is sinking" : "VICTORY: the opponent left the match") :(_ownSunk ? "VICTORY for your side (your vessel was lost)" : "VICTORY: last side afloat");
             else what = InGame.Count == 1 ? "DEFEAT: your vessel is sinking" : "DEFEAT: your side is out";
             if (_resultFinal && Result.StartsWith(what)) return;
@@ -1240,6 +1328,7 @@ namespace ColdWatersMP
             try { MapTruth.Update(); } catch (System.Exception ex) { Log("~Map truth update failed: " + ex.Message); }
             try { HeloRearm.Update(); } catch (System.Exception ex) { Log("~Helicopter rearm update failed: " + ex.Message); }
             try { Breakout.Update(); } catch (System.Exception ex) { Log("~Breakout update failed: " + ex.Message); }
+            try { TellHvt(); } catch (System.Exception ex) { Log("~HVT message failed: " + ex.Message); }
             Weapons.Update();
         }
 
@@ -1329,6 +1418,7 @@ namespace ColdWatersMP
             if (TimeSync.OnMessage(type, r)) return;
             if (Ambient.OnMessage(type, r)) return;
             if (Breakout.OnMessage(type, r)) return;
+            if (type == G_HVT) { OnHvtMessage(r); return; }
             if (Session.LastSender == Session.MyId) return; // never our own
             Opponent o = Sender;
             string who = Opps.Count <= 1 ? "Opponent" : o.Label;
