@@ -90,7 +90,10 @@ namespace ColdWatersMP
         string _localName;
         public static string CleanName(string s)
         {
-            s = (s ?? "").Trim();
+            // no control characters, and no angle brackets (the window's labels read them as text markup)
+            StringBuilder b = new StringBuilder();
+            foreach (char ch in s ?? "") if (ch >= ' ' && ch != '<' && ch != '>') b.Append(ch);
+            s = b.ToString().Trim();
             if (s.Length > 24) s = s.Substring(0, 24).Trim();
             return s.Length == 0 ? "Player" : s;
         }
@@ -413,7 +416,7 @@ namespace ColdWatersMP
         {
             int proto = r.ReadInt32();
             string ver = r.ReadString();
-            string name = r.ReadString();
+            string name = CleanName(r.ReadString());
             int n = r.ReadInt32();
             if (n < 0 || n > 256) return; // malformed
             Dictionary<string, string> theirs = new Dictionary<string, string>();

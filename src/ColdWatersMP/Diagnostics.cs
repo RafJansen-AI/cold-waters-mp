@@ -36,7 +36,7 @@ namespace ColdWatersMP
         }
 
         // ---------- errors from the game (Unity's log) ----------
-        class Err { public string Text; public int Count, Total; }
+        class Err { public string Text; public int Count, Total; public bool Known; }
         static readonly Dictionary<string, Err> _errs = new Dictionary<string, Err>();
         static bool _inHandler;
         static int _minuteErrors, _otherErrors;
@@ -51,7 +51,7 @@ namespace ColdWatersMP
                 _minuteErrors++;
                 string key = text == null ? "" : text.Length > 200 ? text.Substring(0, 200) : text;
                 Err e;
-                if (_errs.TryGetValue(key, out e)) { e.Count++; e.Total++; return; }
+                if (_errs.TryGetValue(key, out e)) { e.Count++; e.Total++; if (e.Known) _minuteErrors--; return; }
                 if (_errs.Count >= MaxKinds) { _otherErrors++; return; }
                 _errs[key] = new Err { Text = key };
                 string where = "";
@@ -60,7 +60,11 @@ namespace ColdWatersMP
                     string[] lines = stack.Split('\n');
                     where = " | at " + string.Join(" <- ", lines, 0, System.Math.Min(3, lines.Length)).Replace("\r", "").Trim();
                 }
-                _log("~Unity " + type.ToString().ToLower() + ": " + key.Replace("\n", " ").Trim() + where);
+                // Every install logs these two at start and while loading (Raf's GOG copy too, 5 Dec): say so, or players
+                // reading "corrupted! Remove it" think their game is broken.
+                bool known = key.Contains("is corrupted! Remove it and launch unity again") || key.Contains("Unable to Parse Vector3 from string");
+                _log("~Unity " + type.ToString().ToLower() + ": " + key.Replace("\n", " ").Trim() + where + (known ? "  (known and harmless: every install logs this)" : ""));
+                if (known) _errs[key].Known = true;
             }
             catch (System.Exception) { }
             finally { _inHandler = false; }
@@ -69,7 +73,8 @@ namespace ColdWatersMP
         static void FlushErrors()
         {
             foreach (Err e in _errs.Values)
-                if (e.Count > 0) { _log("~Unity error repeated x" + e.Count + " in the last 10 s (" + e.Total + " in all): " + Short(e.Text)); e.Count = 0; }
+                if (e.Count > 0 && e.Known) e.Count = 0; // the harmless ones: once is enough
+                else if (e.Count > 0) { _log("~Unity error repeated x" + e.Count + " in the last 10 s (" + e.Total + " in all): " + Short(e.Text)); e.Count = 0; }
             if (_otherErrors > 0) { _log("~Unity errors of other kinds (not listed): " + _otherErrors); _otherErrors = 0; }
         }
 

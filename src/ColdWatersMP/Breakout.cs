@@ -64,13 +64,16 @@ namespace ColdWatersMP
             if (type == G_ZONE)
             {
                 int seq = r.ReadInt32(); float x = r.ReadSingle(), z = r.ReadSingle(), rad = r.ReadSingle(); int team = r.ReadInt32();
-                if (rad <= 0f || rad > 50f || team < 0 || team > 1) throw new IOException("bad zone message");
-                if (!Duel.Session.IsHost) Take(seq, new Vector3(x, 1000f, z), rad, team);
+                if (!(rad > 0f) || rad > 50f || team < 0 || team > 1 || !NanGuard.Ok(x) || !NanGuard.Ok(z)) throw new IOException("bad zone message");
+                // only the host sets the zone (audit, 6 Dec: any player's message was taken)
+                if (!Duel.Session.IsHost && Duel.Session.LastSender == 0) Take(seq, new Vector3(x, 1000f, z), rad, team);
                 return true;
             }
             if (type == G_REACHED)
             {
                 int id = r.ReadInt32();
+                // a player reports only itself, in a match with a zone, and only from the breaking-out team
+                if (id != Duel.Session.LastSender || !Active || !Duel.CanEscape(id)) { Duel.Log("~Breakout: 'reached' from player " + Duel.Session.LastSender + " for player " + id + " ignored"); return true; }
                 Duel.OnBreakout(id);
                 return true;
             }

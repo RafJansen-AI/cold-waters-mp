@@ -241,6 +241,7 @@ namespace ColdWatersMP
             {
                 int before = _opps.Count;
                 SyncRoster();
+                try { PruneLobbyHvt(); } catch (System.Exception) { }
                 // Someone new: they need our sub choice, a fresh ocean, and (held host load) our map.
                 if (Session.State == SessionState.Ready && _opps.Count != before)
                 {
@@ -881,8 +882,31 @@ namespace ColdWatersMP
             int seq = r.ReadInt32(), n = r.ReadInt32();
             if (n < 0 || n > 8) throw new IOException("bad HVT message");
             List<int> ids = new List<int>(); for (int i = 0; i < n; i++) ids.Add(r.ReadInt32());
-            if (!Session.IsHost) TakeHvt(seq, ids);
+            if (!Session.IsHost && Session.LastSender == 0) TakeHvt(seq, ids); // only the host sets them
             return true;
+        }
+
+        /// <summary>Breakout: may this player end the match by reaching the zone? On the breaking-out team, and its HVT if it has one.</summary>
+        public static bool CanEscape(int id)
+        {
+            if (TeamOf(id) != Breakout.RunnerTeam) return false;
+            int hvt = HvtOfTeam(Breakout.RunnerTeam);
+            return hvt < 0 || hvt == id;
+        }
+
+        /// <summary>Host, on every roster change: marks of players who left go (player numbers are reused, so the next
+        /// player to join would inherit the mark), and a team keeps one mark (a marked player can switch teams).</summary>
+        static void PruneLobbyHvt()
+        {
+            if (LobbyHvt.Count == 0 || Session == null) return;
+            HashSet<int> teams = new HashSet<int>(); List<int> drop = new List<int>();
+            foreach (int id in LobbyHvt)
+            {
+                PlayerInfo p = null;
+                foreach (PlayerInfo x in Session.Players) if (x.Id == id) { p = x; break; }
+                if (p == null || !teams.Add(p.Team)) drop.Add(id);
+            }
+            foreach (int id in drop) { LobbyHvt.Remove(id); Log("~High-value target mark of player " + id + " removed (left, or its team already has one)"); }
         }
 
         /// <summary>Once per match, after the placement: who is whose HVT.</summary>
