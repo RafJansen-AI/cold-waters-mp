@@ -138,7 +138,7 @@ Setup: run `Uninstall.cmd`. JSGME: disable the mod (BepInEx leaves its own logs 
 - **No MULTIPLAYER button:** check that `winhttp.dll` and `BepInEx` sit next to `ColdWaters.exe`. Then open `BepInEx\LogOutput.log` and look for `Cold Waters MP ... loaded`.
 - **Can't connect:** check the address, whether the host has started hosting, the Windows firewall (UDP 7777 on the host), and whether your VPN is connected on both PCs. Without a VPN: the port forward (UDP, not TCP, to the host's current local address) and whether the host is behind carrier-grade NAT (see *Direct, without a VPN*).
 - **"Refused: ... differs":** the two installs differ. Use the same mod version, and put back any edited game files (or reinstall DotMod) on one side.
-- **Bug report:** open an issue with `BepInEx\LogOutput.log` from every player and what happened. For more detail, set `VerboseLog = true` under `[Debug]` in `BepInEx\config\cwmp.cfg` before playing. For quick help, ask in #tech-support on the [Discord](https://discord.gg/GxX6mU42ne).
+- **Bug report:** press Ctrl+F6, and on the Connect tab click **Save logs**: a folder opens with both log files (`LogOutput.log` and the game's `output_log.txt`). Send those files from every player with what happened, in an issue or on the Discord. Missed it? The last 5 sessions are kept in `BepInEx\cwmp-logs`. The logs include your PC's CPU, GPU, RAM and screen settings (for performance problems), nothing personal. For more detail, set `VerboseLog = true` under `[Debug]` in `BepInEx\config\cwmp.cfg` before playing. For quick help, ask in #tech-support on the [Discord](https://discord.gg/GxX6mU42ne).
 
 ## For developers
 

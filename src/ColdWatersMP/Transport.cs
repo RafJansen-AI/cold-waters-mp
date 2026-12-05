@@ -38,6 +38,8 @@ namespace ColdWatersMP
         void Kick(int peer, string reason);
         float Rtt(int peer);
         List<int> Peers { get; }
+        /// <summary>Reliable messages sent again since the start (diagnostics).</summary>
+        int Resends { get; }
     }
 
     public class UdpTransport : ITransport
@@ -87,6 +89,8 @@ namespace ColdWatersMP
         }
 
         public float Rtt(int peer) { Conn c; return _conns.TryGetValue(peer, out c) ? c.Rtt : 0f; }
+        public int Resends { get { return _resends; } }
+        int _resends;
 
         public List<int> Peers
         {
@@ -280,7 +284,7 @@ namespace ColdWatersMP
                 {
                     if (now - p.LastSent < ResendSec) continue;
                     if (p.Tries >= MaxResends) { lost = true; break; }
-                    p.Tries++; p.LastSent = now; RawSend(c, p.Packet);
+                    p.Tries++; p.LastSent = now; _resends++; RawSend(c, p.Packet);
                 }
                 if (lost) { Drop(c, events, "Reliable message lost"); if (_sock == null) return; continue; }
                 if (now - c.LastPing > PingSec)

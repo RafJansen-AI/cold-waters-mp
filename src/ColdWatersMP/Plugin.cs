@@ -91,6 +91,7 @@ namespace ColdWatersMP
             _windowed = Config.Bind("Display", "ForceWindowed1280x720", false, "Testing only: force a 1280x720 window. Don't change the window size afterwards: the game keeps the HUD layout of the size it first had.");
             // Keep simulating and networking while the window is not focused (two copies on one PC, Alt+Tab).
             Application.runInBackground = true;
+            Diagnostics.Init(Log);
 
             Dictionary<string, string> fp = new Dictionary<string, string>();
             string dll = Path.Combine(Paths.ManagedPath, "Assembly-CSharp.dll");
@@ -213,7 +214,10 @@ namespace ColdWatersMP
             try { SnowFix(); } catch (System.Exception) { }
             try { RenderProbe.Tick(); } catch (System.Exception) { }
             try { Match.HoldVisibility(); } catch (System.Exception) { }
+            try { Diagnostics.Tick(_session); } catch (System.Exception) { }
         }
+
+        void OnApplicationQuit() { Diagnostics.BackupSession(); }
 
         /// <summary>After the game's own Update (sinking, movement) and before the next physics step: vessels with an
         /// invalid position are put back (or, sinking, hidden).</summary>
@@ -345,6 +349,15 @@ namespace ColdWatersMP
                 Note("Holiday decorations for the Knox and Permit until 6 January, on your screen only.");
             }
             GUILayout.Label("To play: both connect here, then Single Mission. Pick any mission and your sub or ship; the host's map, conditions and difficulty are used.");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Bug report?", GUILayout.Width(110));
+            if (GUILayout.Button("Save logs", GUILayout.Width(150)))
+            {
+                try { Diagnostics.SaveForReport(); }
+                catch (System.Exception ex) { Log("Saving the logs failed: " + ex.Message); }
+            }
+            GUILayout.EndHorizontal();
+            Note("Copies both log files into one folder and opens it: send that folder's files. The last 5 sessions are also kept in BepInEx\\cwmp-logs.");
             GUILayout.Label("Mod " + PluginVersion + (ModHash.Length >= 16 ? ", DLL SHA-256 " + ModHash.Substring(0, 16) + "... (compare with the release page)" : ""));
         }
 

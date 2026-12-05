@@ -20,6 +20,7 @@ namespace ColdWatersMP
             public Vector3 Pos0, Pos1; public Vector3 Euler1; public float T0, T1, Local1; public int Count;
             public float SpawnLocal; public float EndAt = -1f; public bool Homing; public bool Armed;
             public float LastHoming = -100f; public bool HomingLogged; public bool DroppedPayload; public bool Payload; public bool Decoy; public bool ShipDecoy; public float DiagAt;
+            public float LastJump, LastFrame; // the copy's move and the frame time of the last frame we drove it (hit details)
             public int IconState = -1, IconChanges; // last logged map icon state (-1 unknown, 0 hidden, 1 shown), changes logged
         }
 
@@ -347,6 +348,18 @@ namespace ColdWatersMP
                 int firerId = inc.Firer.Id, torpId = inc.Id;
                 S.SendGame(G_TORP_HIT, w => { w.Write(firerId); w.Write(torpId); }, true);
                 Duel.Log(tag + " hit us");
+                // Hit details (Raf, 5 Dec: a torpedo seemed to hit from 50 m away): how old the firer's last state was and
+                // how far the copy moved in our last frame (a frozen game makes it jump).
+                try
+                {
+                    float yd = GameDataManager.yardsScale;
+                    Vessel me = GameDataManager.playervesselsonlevel[0];
+                    Duel.Log("~Hit details: last state from the firer " + (Time.time - inc.Local1).ToString("F2") + " s old, copy moved "
+                        + (inc.LastJump * yd).ToString("F0") + " yd in the last frame (" + (inc.LastFrame * 1000f).ToString("F0") + " ms), "
+                        + (me != null ? (Vector3.Distance(me.transform.position, t.transform.position) * yd).ToString("F0") + " yd from our sub's centre, " : "")
+                        + "ping " + S.Transport.RttMs.ToString("F0") + " ms, " + Diagnostics.Fps().ToString("F0") + " fps");
+                }
+                catch (System.Exception) { }
                 OppHits++;
                 Kill(id, true);
                 return;
@@ -401,9 +414,11 @@ namespace ColdWatersMP
             if (inc.Count > 1 && dt > 0.001f && dt < 2f)
                 target += (inc.Pos1 - inc.Pos0) / dt * Mathf.Min(Time.time - inc.Local1, 1f);
             Transform tr = t.transform;
+            Vector3 before = tr.position;
             Vector3 err = target - tr.position;
             if (err.magnitude > 0.5f) tr.position = target;
             else tr.position += err * Mathf.Min(1f, Time.deltaTime * 8f);
+            inc.LastJump = (tr.position - before).magnitude; inc.LastFrame = Time.unscaledDeltaTime; // hit details
             tr.rotation = Quaternion.Slerp(tr.rotation, Quaternion.Euler(inc.Euler1), Mathf.Min(1f, Time.deltaTime * 8f));
         }
 
