@@ -16,7 +16,7 @@ namespace ColdWatersMP
         bool _confirmDisconnect;
         float _confirmReconnectUntil = -1f;
         float _ctrlSince = -1f; // when Ctrl went down (realtime), to spot a Ctrl the game thinks is still held // mid-duel Reconnect / Ctrl+F12 needs a second press within 3 s
-        public const string PluginVersion = "1.1.0-dev";   // shown to players and compared at connect
+        public const string PluginVersion = "1.1.0";   // shown to players and compared at connect
         public const string PluginVersionNumber = "1.1.0";    // BepInEx needs a plain version number
 
         ConfigEntry<string> _role, _hostAddress, _playerName, _fakeHash;

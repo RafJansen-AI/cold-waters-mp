@@ -4,7 +4,7 @@
 
 **Multiplayer for Cold Waters: submarines and surface ships, from 1v1 duels to team battles of up to 4v4.** Every player is in their own vessel in their own game, hunting the others in the same ocean. It is a mod on top of [DotMod](https://github.com/DotModGroup/ColdWaters-DotMod), loaded with BepInEx.
 
-> Status: **1.0.** Feature-complete and well tested in duels and three-player battles (GOG to GOG over LAN, Radmin VPN, Tailscale and playit.gg). Full 4v4 games with eight real players are new ground: bug reports are welcome (see [Troubleshooting](#troubleshooting)).
+> Status: **1.1.** Feature-complete and well tested in duels and three-player battles (GOG to GOG over LAN, Radmin VPN, Tailscale and playit.gg). Full 4v4 games with eight real players are new ground: bug reports are welcome (see [Troubleshooting](#troubleshooting)).
 
 **Community:** find opponents, get help and share your duels on the [Cold Waters MP Discord](https://discord.gg/GxX6mU42ne).
 
