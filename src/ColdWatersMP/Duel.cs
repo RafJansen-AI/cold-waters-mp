@@ -24,6 +24,7 @@ namespace ColdWatersMP
         public bool Sunk;
         internal Duel.SubState S0, S1; internal float S1Local; internal int StateCount; internal bool HaveState;
         internal float PingTimer;
+        internal bool BadStateLogged;
         internal bool HavePlace; internal Vector3 PlacePos; internal float PlaceHeading;
         public string Label { get { return Name.Length > 0 ? Name : "player " + Id; } }
         public byte Towed { get { return HaveState ? S1.Towed : (byte)0; } }
@@ -327,6 +328,7 @@ namespace ColdWatersMP
             _ownAtStations = false; _heldStations = null; // an opponent's AtStations may already be true: they can be quicker
             Weapons.Reset();
             Dipping.Reset();
+            NanGuard.Reset();
             if (!Active || !GameDataManager.missionMode) return true;
             SyncRoster();
             if (!Session.IsHost && !_releasingLoad) Match.AppliedSeq = -1; // set again by ClientApply below
@@ -1168,8 +1170,9 @@ namespace ColdWatersMP
                 Session.SendGame(G_STATIONS, w => { }, true);
             }
             if (AllAtStations) return true;
+            bool first = _heldStations == null; // the game calls this again and again while held (5 a second in the 5 Dec log)
             _heldStations = mm;
-            Log("Waiting for " + (InGame.Count == 1 ? "the opponent" : "the other players") + " to reach battlestations (Ctrl+F8: start anyway)");
+            if (first) Log("Waiting for " + (InGame.Count == 1 ? "the opponent" : "the other players") + " to reach battlestations (Ctrl+F8: start anyway)");
             return false;
         }
 
@@ -1409,10 +1412,13 @@ namespace ColdWatersMP
                 target += vel * ahead;
             }
             Transform tr = puppet.transform;
+            if (!NanGuard.Ok(target)) target = s1.Pos;
+            if (!NanGuard.Ok(tr.position)) tr.position = target; // NanGuard logs it
             Vector3 err = target - tr.position;
             if (err.magnitude > 1.0f) tr.position = target;                 // > ~75 yd: snap
             else tr.position += err * Mathf.Min(1f, Time.deltaTime * 4f);    // smooth
             Quaternion want = Quaternion.Euler(s1.Euler);
+            if (!NanGuard.Ok(tr.rotation)) tr.rotation = want;
             if (Quaternion.Angle(tr.rotation, want) > 20f) tr.rotation = want;
             else tr.rotation = Quaternion.Slerp(tr.rotation, want, Mathf.Min(1f, Time.deltaTime * 4f));
         }
@@ -1502,6 +1508,11 @@ namespace ColdWatersMP
                     s.Decoy = r.ReadByte();
                     s.Masts = r.ReadByte();
                     s.HasDecoyPos = r.ReadBoolean(); if (s.HasDecoyPos) s.DecoyPos = ReadV3(r);
+                    if (!NanGuard.Ok(s.Pos) || !NanGuard.Ok(s.Euler) || !NanGuard.Ok(s.SpeedZ) || !NanGuard.Ok(s.T) || !NanGuard.Ok(s.Rudder) || !NanGuard.Ok(s.Ballast) || (s.HasDecoyPos && !NanGuard.Ok(s.DecoyPos)))
+                    {
+                        if (!o.BadStateLogged) { o.BadStateLogged = true; Log("WARNING: " + who + " sent an invalid position/state (pos " + s.Pos + ", euler " + s.Euler + "): ignored"); }
+                        break;
+                    }
                     if (o.StateCount > 0 && s.T <= o.S1.T) break; // stale/out of order
                     if (o.Sunk && !o.InMission) break; // they left this battle: their next mission is not ours
                     o.S0 = o.StateCount > 0 ? o.S1 : s; o.S1 = s; o.S1Local = Time.time;

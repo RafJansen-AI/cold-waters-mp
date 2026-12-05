@@ -215,6 +215,15 @@ namespace ColdWatersMP
             try { Match.HoldVisibility(); } catch (System.Exception) { }
         }
 
+        /// <summary>After the game's own Update (sinking, movement) and before the next physics step: vessels with an
+        /// invalid position are put back (or, sinking, hidden).</summary>
+        void LateUpdate()
+        {
+            try { NanGuard.LateUpdate(); }
+            catch (System.Exception ex) { if (!_nanGuardFailed) { _nanGuardFailed = true; Log("~NaN guard failed: " + ex.Message); } }
+        }
+        static bool _nanGuardFailed;
+
         /// <summary>The game switches snow on in GetEnvironment, then CreateEnvironment switches it off again and
         /// nothing turns it back on (rain has that code, snow doesn't). Show it above water with the map closed.</summary>
         static void SnowFix()
