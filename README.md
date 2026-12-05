@@ -16,7 +16,9 @@
 - **Towed decoys (Nixie):** they pull torpedoes in the firer's game too, and a torpedo destroyed by one is destroyed for everyone. The decoy's position is synced.
 - **Sensors that play fair:** a sub at periscope depth is found by a ship's radar by its raised masts, with the same odds the game's AI uses against you; ESM hears a sub only with its radar mast up. Radar, visual and ESM contacts are dropped when the target dives or slips away, and the map never shows a true position (trail, towed decoy) that your solution doesn't support.
 - **Team battles, up to 4v4** (8 players): two lobby teams, side colours, team-mates never targeted by your air defence. Or everyone on one team: free for all.
-- **Engagement types** (host): Meeting (sides start off each other's bow), Ambush (one team in formation, the other waiting on its flanks), Pursuit (the other team starts astern, in its baffles) and Barrier (the other team waits in a line across its course). A sketch in the host window shows each.
+- **Engagement types** (host): Meeting (sides start off each other's bow), Ambush (one team in formation, the other waiting on its flanks), Pursuit (the other team starts astern, in its baffles) Barrier (the other team waits in a line across its course), Scatter (every vessel on its own at a random spot and heading, team-mates too; the range setting is the distance to the nearest other vessel) and Breakout (experimental: one team must get a vessel into an escape zone, drawn as a circle on everyone's map, while the other team starts in between to stop it). A sketch in the host window shows each.
+- **High-value targets** (host, optional): mark one player per team as its high-value target, in any engagement type. If it is sunk or leaves, its team loses, whatever else is afloat. Each side is told the class of the other side's target, not which contact it is. In Breakout, only the breaking-out team's high-value target can escape.
+- **Damage rules** (host): *three torpedo hits sink any sub*: a torpedo hit on a submarine, from a tube, a ship, a helicopter or a rocket, does at least 34% of its hull, where the game's own damage for a light torpedo on a big sub is often under 20%. On Elite difficulty it is two hits. Heavier hits keep their own damage. *Second chance*: DotMod lets an undamaged player ship survive one sinking hit at 90-99% damage; the host can switch that off. Both are on by default.
 - **Vessel picker:** search and filter by nation and sub/ship on the selection screen instead of clicking through 100+ vessels.
 - **Pick any single mission and any sub or ship.** The host's map, weather, sea state, layer and difficulty are used for both players. Difficulty changes hull strength, TMA, reload and repair times; it does not change how loud contacts are.
 - **Decoys as "ghost subs":** a MOSS or Korund decoy shows up for the other player as a second sub of the launcher's class, as loud as the launcher would be at the decoy's speed. A sharp sonar operator can spot it by its signature, its steady course and speed, or by running a torpedo past it. Tag a contact as a suspected decoy with the DECOY button in the ID book, or with Ctrl+F5. How decoys work, how to spot them and how contact numbers behave: [Decoys](docs/DECOYS.md).
@@ -87,7 +89,15 @@ This doesn't work if the host's internet provider puts them behind carrier-grade
 
 **Disconnect** (or **Stop hosting**) in the window ends the connection; during a duel it asks for a second click.
 
-Host settings in the MULTIPLAYER window (Ctrl+F6): conditions (as the mission, random, or custom, including a fixed ambient noise level), engagement type and which team sails in formation, starting range, pause, time compression, Reduced Visibility and neutral traffic. Teams: each player's **to A / to B** button in the window; new players join the smaller team.
+**The MULTIPLAYER window (Ctrl+F6)** has tabs. The host sets everything; the other players see the host's choices on their **Host's match** tab.
+
+- **Connect:** host or join, password, and **Save logs** for bug reports.
+- **Players:** your name (type it and click **Set**; it changes for everyone at once), the teams (each player's **to A / to B** button; new players join the smaller team), and for the host an **HVT** button per player.
+- **Map:** conditions (as the mission, random, or custom, including a fixed ambient noise level) and neutral traffic.
+- **Battle:** engagement type, which team sails in formation or breaks out, the starting range (a slider with two knobs: the game picks a range between them) and the Breakout escape distance.
+- **Rules:** pause, time compression, Reduced Visibility, second chance for ships and the three-hit rule for subs.
+
+The settings lock in when the host accepts their vessel in Single Mission: change them before that. A change during a match counts for the next one.
 
 ## Keys
 
@@ -107,7 +117,8 @@ The game's own F-keys are not changed.
 - Fixed-wing aircraft (patrol planes) are not part of player battles; player helicopters can't drop sonobuoys (DotMod gives them no command for it).
 - A ship's MOSS decoy is as quiet as DotMod makes it: other players rarely hear it, though it still pulls torpedoes. A sub's MOSS or Korund shows as a ghost sub.
 - Full 4v4 with eight players over the internet is lightly tested; tell us how it goes.
-- Your opponents see only your player name (set it in `BepInEx\config\cwmp.cfg`, default "Player").
+- Breakout is experimental: it needs exactly two sides, and the escape distance is a straight line that may cross shallow water on some maps.
+- Your opponents see only your player name (set it on the Players tab; default "Player").
 
 ## Safe download
 
