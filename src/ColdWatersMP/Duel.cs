@@ -377,7 +377,7 @@ namespace ColdWatersMP
             if (d.usePresetPositions) { d.usePresetPositions = false; Log("~Mission uses preset positions: turned off for multiplayer"); }
             // Co-op: the host keeps the mission's helicopters (its game runs them; the client sees copies, Helos.SendAi).
             if (!(Session.IsHost && Duel.Engagement == CoopMode && CoopMatch.Count > 0)) d.numberOfHelicopters = 0;
-            else Log("Co-op: the mission's helicopters stay (" + d.numberOfHelicopters + "), run by us");
+
             d.numberOfAircraft = 0;
             // Per opponent (by player number): their puppet, then ghost subs for their decoys (same class, parked
             // until used). More opponents get fewer ghost slots each, so a big battle stays a sane vessel count.
@@ -421,6 +421,13 @@ namespace ColdWatersMP
             d.kmShipInstances = new int[n + h];
             d.kmSlots = new int[n + h];
             if (h > 0) { CoopMatch.Fill(d, n); Log("Co-op: " + h + " mission enemies from index " + n + " (" + CoopMatch.Describe() + "), run by " + (Session.IsHost ? "us" : "the host")); }
+            if (h > 0 && Session.IsHost)
+            {
+                // The helicopters the hostiles carry (the game counts them from the enemy list when a mission is picked; ours was rebuilt).
+                try { AccessTools.Method(typeof(LevelLoadData), "GetHelicopterNumbers").Invoke(d, null); } catch (System.Exception ex) { Log("~Co-op helicopters: " + ex.Message); }
+                d.numberOfAircraft = 0;
+                Log("Co-op: " + d.numberOfHelicopters + " helicopter(s) from the mission's ships, run by us");
+            }
             InDuel = true;
             if (r == 1) Log("Duel: mission rewritten to 1 enemy (" + names + ") + " + SlotsPer + " decoy ghosts, no aircraft; neutral traffic: " + Ambient.Count);
             else Log("Battle: mission rewritten to " + r + " other players (" + names + "), " + SlotsPer + " decoy ghosts each, no aircraft; neutral traffic: " + Ambient.Count);
