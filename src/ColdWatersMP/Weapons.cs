@@ -20,6 +20,7 @@ namespace ColdWatersMP
             public Vector3 Pos0, Pos1; public Vector3 Euler1; public float T0, T1, Local1; public int Count;
             public float SpawnLocal; public float EndAt = -1f; public bool Homing; public bool Armed;
             public float LastHoming = -100f; public bool HomingLogged; public bool DroppedPayload; public bool Payload; public bool Decoy; public bool ShipDecoy; public float DiagAt;
+            public bool Exploded; // the firer's game ended it with its explosion (end of run): ours goes the same way
             public float LastJump, LastFrame; // the copy's move and the frame time of the last frame we drove it (hit details)
             public int IconState = -1, IconChanges; // last logged map icon state (-1 unknown, 0 hidden, 1 shown), changes logged
         }
@@ -44,7 +45,7 @@ namespace ColdWatersMP
 
         public static void Reset()
         {
-            _own.Clear(); _ownIds.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
+            _own.Clear(); _ownIds.Clear(); _ownExploded.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
             _lastSentDamage = -1f; _lastSentSinking = false;
             OwnFired = 0; OppFired = 0; OwnHits = 0; OppHits = 0;
             OwnSams = 0; OppSams = 0; OwnIntercepts = 0; OppIntercepts = 0; OwnDecoyKills = 0; OppDecoyKills = 0; _decoyedCopies.Clear(); _targetLogged.Clear();
@@ -180,8 +181,9 @@ namespace ColdWatersMP
             {
                 _own.Remove(id);
                 int idCopy = id;
-                S.SendGame(G_TORP_END, w => w.Write(idCopy), true);
-                Duel.Log("Torpedo #" + id + " ended on our side");
+                bool boom; _ownExploded.TryGetValue(id, out boom); _ownExploded.Remove(id);
+                S.SendGame(G_TORP_END, w => { w.Write(idCopy); w.Write(boom); }, true);
+                Duel.Log("Torpedo #" + id + " ended on our side" + (boom ? " (exploded)" : ""));
             }
             // clean reverse map
             List<Torpedo> dead = new List<Torpedo>();
@@ -366,8 +368,12 @@ namespace ColdWatersMP
             }
             if (inc.EndAt > 0f && Time.time > inc.EndAt)
             {
-                Duel.Log((inc.Decoy ? "~" : "") + tag + (inc.DroppedPayload ? " ended (carrier, payload was released)" : " ended (miss)"));
-                Kill(id, false);
+                // A torpedo that ran out explodes in the firer's game (Torpedo.FixedUpdate: timer past runTime -> destroyMe ->
+                // DestroyTorpedo(true)); our copy only vanished (Discord, 6 Dec). Same blast and plume here. Torpedoes only:
+                // missiles and rocket carriers keep their own handling.
+                bool boom = inc.Exploded && !inc.Decoy && !inc.DroppedPayload && t.databaseweapondata != null && !t.databaseweapondata.isMissile;
+                Duel.Log((inc.Decoy ? "~" : "") + tag + (inc.DroppedPayload ? " ended (carrier, payload was released)" : boom ? " ended (miss, exploded)" : " ended (miss)"));
+                Kill(id, boom);
                 return;
             }
             // The game arms a torpedo's hit collider in Torpedo.FixedUpdate, which puppets skip.
@@ -495,6 +501,16 @@ namespace ColdWatersMP
             sc.radius = 0.05f;
         }
 
+        // Own torpedoes the game removed with its explosion (DestroyTorpedo(true): end of run, a hit, ground): sent with the end message.
+        static readonly Dictionary<int, bool> _ownExploded = new Dictionary<int, bool>();
+
+        /// <summary>Torpedo.DestroyTorpedo prefix: remember whether one of our own torpedoes went with its explosion.</summary>
+        public static void BeforeDestroyTorpedo(Torpedo t, bool effects)
+        {
+            int id;
+            if (t != null && _ownIds.TryGetValue(t, out id)) _ownExploded[id] = effects;
+        }
+
         static void Kill(int id, bool effects)
         {
             Incoming inc;
@@ -584,10 +600,11 @@ namespace ColdWatersMP
                 case G_TORP_END:
                 {
                     int id = r.ReadInt32();
+                    bool boom = r.BaseStream.Position < r.BaseStream.Length && r.ReadBoolean(); // did it explode on the firer's side
                     // Grace period: the firer's torpedo may end (proximity, impact) a moment before ours
                     // touches the hull here. Keep it running briefly so our collision can still count.
                     Incoming inc;
-                    if (_incoming.TryGetValue(Key(from, id), out inc) && inc.EndAt < 0f) inc.EndAt = Time.time + 1.0f;
+                    if (_incoming.TryGetValue(Key(from, id), out inc) && inc.EndAt < 0f) { inc.EndAt = Time.time + 1.0f; inc.Exploded = boom; }
                     return true;
                 }
                 case G_TORP_HIT:
@@ -951,6 +968,17 @@ namespace ColdWatersMP
         static void Postfix() { OwnParent = null; }
 
         static System.Exception Finalizer(System.Exception __exception) { OwnParent = null; return __exception; }
+    }
+
+    /// <summary>Firer side: note whether our own torpedo is removed with its explosion, for the end message.</summary>
+    [HarmonyPatch(typeof(Torpedo), "DestroyTorpedo")]
+    static class Patch_Torpedo_DestroyTorpedo
+    {
+        static void Prefix(Torpedo __instance, bool effects)
+        {
+            if (!Duel.InDuel) return;
+            try { Weapons.BeforeDestroyTorpedo(__instance, effects); } catch (System.Exception) { }
+        }
     }
 
     /// <summary>Firer side: our real torpedo touching the opponent's puppet does no damage here;
