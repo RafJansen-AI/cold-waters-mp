@@ -460,3 +460,15 @@ partner unit before firing, commanders that use noisemakers earlier, and showing
   less (SensorManager.SonarCheck: CheckIfIsInBaffles -> -300); a Kashin DEFENDER sat stern-on, deaf (-307), for minutes.
   The test line now shows each unit's speed, telegraph and "bow N deg off its target". Idea not built: once the fleet is
   alerted, escorts turn to clear their baffles / face the last attack position.
+
+### 6 Dec, 17:00: escorts face the threat (logs coop-escorts-1, coop-escorts-2)
+Read in VesselAI.FixedUpdate: takingAction 2 steers the ship's STERN to actionPosition (LookAt + 180), and
+CombatAI.BeginAttackOnPosition gives every surface ship but the attacker action 2 with actionPosition = the attack
+position. So by design the escorts turn away from the sub, and the sub sits in their baffles (-300): the "turning their
+back" Raf saw. Option Escorts (default "face the threat", host tick in CoopCommanders.Escort): a surface ship in action
+2, with a sonar, not actDefensively, not KILLER/HUNTER and not a cautious commander, gets action 5 instead (bow to
+listenPosition; the game completes it there or when actionTimeToFinish runs out): a point up to 3000 yd towards the
+attack position, telegraph 3, 60-120 s; at most once per 30 s per ship (new attacks keep setting action 2).
+Test (mission 5 x2, commanders "As the game"): 14 turns in 2 min; the Kirov [7], Kresta I [8] and Sierra had no track
+before, and within 15-30 s every one of the 8 enemies held both subs. Big ships turn slowly (bows came from ~70 to
+50-65 deg off in the first 30 s). Balance: the enemy finds you much better; "turn away" gives the game's old behaviour.

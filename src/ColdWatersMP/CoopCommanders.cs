@@ -28,7 +28,7 @@ namespace ColdWatersMP
         public static int Blocked, Faster, Slower, Capped, Flank, Ignored;
         static readonly HashSet<VesselAI> _charging = new HashSet<VesselAI>();
 
-        public static void Reset() { _kind.Clear(); _charging.Clear(); _chargeUntil.Clear(); Steers = 0; Blocked = Faster = Slower = Capped = Flank = Ignored = 0; }
+        public static void Reset() { _kind.Clear(); _charging.Clear(); _chargeUntil.Clear(); Steers = 0; _escortAt.Clear(); EscortTurns = 0; Blocked = Faster = Slower = Capped = Flank = Ignored = 0; }
 
         static bool On { get { return Mode == 1 && CoopMatch.On && Duel.Session != null && Duel.Session.IsHost; } }
 
@@ -94,7 +94,8 @@ namespace ColdWatersMP
         /// speed rules are also checked here.</summary>
         public static void Tick()
         {
-            if (!On || Time.time < _tickAt) return;
+            bool esc = CoopSettings.Escorts && CoopMatch.On && Duel.Session != null && Duel.Session.IsHost;
+            if ((!On && !esc) || Time.time < _tickAt) return;
             _tickAt = Time.time + 1f;
             CombatAI c = UIFunctions.globaluifunctions != null ? UIFunctions.globaluifunctions.combatai : null;
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
@@ -102,11 +103,45 @@ namespace ColdWatersMP
             foreach (Vessel v in ev)
             {
                 if (v == null || v.isSinking || v.vesselai == null || v.vesselmovement == null || !Duel.IsHostile(v) || !Duel.IsCombatant(v)) continue;
+                if (esc) Escort(v, c);
+                if (!On) continue;
                 if (Of(v.vesselai) == Kind.Reckless) Charge(v.vesselai);
                 int t = v.vesselmovement.telegraphValue, want = t;
                 Telegraph(v, ref want);
                 if (want != t) c.AIAdjustTelegraph(v, want);
             }
+        }
+
+        // ---------- escorts face the threat ----------
+        // When a surface ship begins an attack, the game sets every other surface ship to takingAction 2 with actionPosition =
+        // the attack position, and VesselAI.FixedUpdate steers action 2 with its STERN to that position (LookAt + 180): the
+        // escorts turn away, with the sub in their baffles (-300 in SonarCheck) and so deaf to it (Raf, 6 Dec: "the AI turns
+        // its back to you"). Option Escorts: an escort with a sonar (not actDefensively, not a cautious commander) instead gets
+        // takingAction 5 (bow to listenPosition, CompleteAction there or when actionTimeToFinish runs out): a point up to
+        // 3000 yd towards the attack, at telegraph 3 (40% of top speed, quiet enough to listen), for 60-120 s.
+        static readonly Dictionary<VesselAI, float> _escortAt = new Dictionary<VesselAI, float>();
+        public static int EscortTurns;
+        static void Escort(Vessel v, CombatAI c)
+        {
+            VesselAI ai = v.vesselai;
+            if (ai.takingAction != 2 || v.isSubmarine || ai.actDefensively || ai.isNeutral) return;
+            if (ai.attackRole == "KILLER" || ai.attackRole == "HUNTER") return;
+            if (v.databaseshipdata == null || (v.databaseshipdata.passiveSonarID == -1 && v.databaseshipdata.activeSonarID == -1)) return;
+            if (Of(ai) == Kind.Cautious) return; // a cautious commander keeps the game's way: away from the sub
+            float at; if (_escortAt.TryGetValue(ai, out at) && Time.time - at < 30f) return;
+            Vector3 d = ai.actionPosition - v.transform.position; d.y = 0f;
+            float units = d.magnitude; if (units < 1f || !NanGuard.Ok(ai.actionPosition)) return;
+            float max = 3000f / GameDataManager.yardsScale;
+            Vector3 p = v.transform.position + d.normalized * Mathf.Min(units, max); p.y = v.transform.position.y;
+            Vector3 f = v.transform.forward; f.y = 0f;
+            float off = Vector3.Angle(f, d);
+            _escortAt[ai] = Time.time;
+            ai.listenPosition = p;
+            ai.takingAction = 5;
+            ai.actionTimeToFinish = Random.Range(60f, 120f);
+            c.AIAdjustTelegraph(v, Mathf.Min(3, v.damagesystem != null ? v.damagesystem.maxTelegraph : 3));
+            EscortTurns++;
+            Duel.Log("Co-op AI: " + v.databaseshipdata.shipclass + " [" + v.vesselListIndex + "] turns to face the threat instead of away (bow " + off.ToString("F0") + " deg off it, " + (units * GameDataManager.yardsScale).ToString("F0") + " yd)");
         }
 
         /// <summary>A reckless commander pays no attention to torpedoes (no evasion, no noisemakers) and never retreats.</summary>
@@ -180,7 +215,7 @@ namespace ColdWatersMP
         {
             int b = 0, s = 0, c = 0, x = 0;
             foreach (Kind k in _kind.Values) { if (k == Kind.Bold) b++; else if (k == Kind.Cautious) c++; else if (k == Kind.Reckless) x++; else s++; }
-            return "commanders bold " + b + ", steady " + s + ", cautious " + c + ", reckless " + x + "; reloads faster " + Faster + ", slower " + Slower + "; pings held back " + Blocked + "; sub speed capped " + Capped + "; reckless to full " + Flank + ", kept on the attack " + Steers + ", torpedo checks skipped " + Ignored;
+            return "commanders bold " + b + ", steady " + s + ", cautious " + c + ", reckless " + x + "; reloads faster " + Faster + ", slower " + Slower + "; pings held back " + Blocked + "; sub speed capped " + Capped + "; reckless to full " + Flank + ", kept on the attack " + Steers + ", torpedo checks skipped " + Ignored + "; escorts turned to the threat " + EscortTurns;
         }
     }
 

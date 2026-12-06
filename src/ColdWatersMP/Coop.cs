@@ -923,6 +923,7 @@ namespace ColdWatersMP
         public static readonly float[] SpacingNm = { 1f, 4f };
         public static readonly string[] SpacingNames = { "Together (1 nm)", "Apart (4 nm)" };
         public static bool Teams = true; // a hunter-killer team per player (the game has one for the whole fleet)
+        public static bool Escorts = true; // escorts face the attack instead of turning their stern to it (CoopCommanders.Escort)
 
         /// <summary>CombatAI.InitialiseCombatAI postfix (host, co-op): bigger salvos and more weapons in the water.
         /// The game's own values (read): torpedo salvo 2/3/3/4, weapons in play 6/9/12/.. by difficulty.</summary>
@@ -936,7 +937,7 @@ namespace ColdWatersMP
                 c.missileSalvoSize += Aggression;
                 c.maxWeaponsInPlay = Mathf.RoundToInt(max0 * (1f + 0.5f * Aggression));
             }
-            Duel.Log("Co-op AI: " + AggressionNames[Aggression] + ": torpedo salvo " + salvo0 + " -> " + c.torpedoSalvoSize + ", weapons in play " + max0 + " -> " + c.maxWeaponsInPlay + "; wire guidance " + (WireGuide ? "on" : "off") + "; enemy teams " + (Teams ? "one per player" : "one") + "; commanders " + CoopCommanders.ModeNames[CoopCommanders.Mode] + "; start " + StartRangeNames[StartRange] + ", " + SpacingNames[Spacing]);
+            Duel.Log("Co-op AI: " + AggressionNames[Aggression] + ": torpedo salvo " + salvo0 + " -> " + c.torpedoSalvoSize + ", weapons in play " + max0 + " -> " + c.maxWeaponsInPlay + "; wire guidance " + (WireGuide ? "on" : "off") + "; enemy teams " + (Teams ? "one per player" : "one") + "; escorts " + (Escorts ? "face the threat" : "turn away") + "; commanders " + CoopCommanders.ModeNames[CoopCommanders.Mode] + "; start " + StartRangeNames[StartRange] + ", " + SpacingNames[Spacing]);
         }
 
         // ---------- wire guidance ----------

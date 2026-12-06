@@ -35,7 +35,7 @@ namespace ColdWatersMP
         ConfigEntry<bool> _pauseBoth, _allowTC;
         ConfigEntry<bool> _reducedVis, _secondChance, _threeHits;
         ConfigEntry<int> _breakoutDist;
-        ConfigEntry<int> _coopEnemies, _coopAggression; ConfigEntry<bool> _coopWire, _coopShared, _coopTeams; ConfigEntry<int> _coopRange, _coopSpacing, _coopCommanders;
+        ConfigEntry<int> _coopEnemies, _coopAggression; ConfigEntry<bool> _coopWire, _coopShared, _coopTeams, _coopEscorts; ConfigEntry<int> _coopRange, _coopSpacing, _coopCommanders;
         ConfigEntry<bool> _holidayHat;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
@@ -93,6 +93,7 @@ namespace ColdWatersMP
             _coopSpacing = Config.Bind("Match", "CoopSpacing", 0, "Host, co-op vs AI: 0 = the two subs start 1 nm apart, 1 = 4 nm apart");
             _coopTeams = Config.Bind("Match", "CoopTeams", true, "Host, co-op vs AI: the enemy may run a hunter-killer team against each player (false: one team for the whole fleet, as the game does)");
             _coopCommanders = Config.Bind("Match", "CoopCommanders", 1, "Host, co-op vs AI: 0 = every enemy unit fights as the game makes it, 1 = mixed commanders (bold, steady or cautious, at random per unit)");
+            _coopEscorts = Config.Bind("Match", "CoopEscorts", true, "Host, co-op vs AI: when an attack starts, enemy escorts with a sonar turn to face it and listen (false: they turn away from it, as the game does)");
             LoadMatchSettings();
             _overlayCfg = Config.Bind("Display", "Overlay", 1, "0 = full (testing), 1 = compact one-liner, 2 = off. Ctrl+F9 cycles.");
             Duel.RangeMinNm = _rangeMin.Value; Duel.RangeMaxNm = _rangeMax.Value;
@@ -267,7 +268,7 @@ namespace ColdWatersMP
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
             Breakout.DistanceChoice = Mathf.Clamp(_breakoutDist.Value, 0, Breakout.Choices - 1);
-            CoopSettings.EnemyMore = Mathf.Clamp(_coopEnemies.Value, 0, 2); CoopSettings.Aggression = Mathf.Clamp(_coopAggression.Value, 0, 2); CoopSettings.WireGuide = _coopWire.Value; CoopContacts.Shared = _coopShared.Value; CoopSettings.StartRange = Mathf.Clamp(_coopRange.Value, 0, 3); CoopSettings.Spacing = Mathf.Clamp(_coopSpacing.Value, 0, 1); CoopSettings.Teams = _coopTeams.Value; CoopCommanders.Mode = Mathf.Clamp(_coopCommanders.Value, 0, 1);
+            CoopSettings.EnemyMore = Mathf.Clamp(_coopEnemies.Value, 0, 2); CoopSettings.Aggression = Mathf.Clamp(_coopAggression.Value, 0, 2); CoopSettings.WireGuide = _coopWire.Value; CoopContacts.Shared = _coopShared.Value; CoopSettings.StartRange = Mathf.Clamp(_coopRange.Value, 0, 3); CoopSettings.Spacing = Mathf.Clamp(_coopSpacing.Value, 0, 1); CoopSettings.Teams = _coopTeams.Value; CoopCommanders.Mode = Mathf.Clamp(_coopCommanders.Value, 0, 1); CoopSettings.Escorts = _coopEscorts.Value;
         }
 
         void SaveMatchSettings()
@@ -278,7 +279,7 @@ namespace ColdWatersMP
             _pauseBoth.Value = Match.HostPauseBoth; _allowTC.Value = Match.HostAllowTC; _reducedVis.Value = Match.HostReducedVisibility; _secondChance.Value = Match.HostSecondChance; _threeHits.Value = Match.HostThreeHits;
             _traffic.Value = (int)Ambient.HostLevel;
             _engagement.Value = Duel.Engagement; _ambushFormation.Value = Duel.AmbushFormation; _breakoutDist.Value = Breakout.DistanceChoice;
-            _coopEnemies.Value = CoopSettings.EnemyMore; _coopAggression.Value = CoopSettings.Aggression; _coopWire.Value = CoopSettings.WireGuide; _coopShared.Value = CoopContacts.Shared; _coopRange.Value = CoopSettings.StartRange; _coopSpacing.Value = CoopSettings.Spacing; _coopTeams.Value = CoopSettings.Teams; _coopCommanders.Value = CoopCommanders.Mode;
+            _coopEnemies.Value = CoopSettings.EnemyMore; _coopAggression.Value = CoopSettings.Aggression; _coopWire.Value = CoopSettings.WireGuide; _coopShared.Value = CoopContacts.Shared; _coopRange.Value = CoopSettings.StartRange; _coopSpacing.Value = CoopSettings.Spacing; _coopTeams.Value = CoopSettings.Teams; _coopCommanders.Value = CoopCommanders.Mode; _coopEscorts.Value = CoopSettings.Escorts;
         }
 
         /// <summary>One "&lt; value &gt;" row; returns the new index.</summary>
@@ -559,7 +560,7 @@ namespace ColdWatersMP
             if (Duel.PicksTeam(Duel.Engagement)) // Meeting and Scatter have no formation
                 Duel.AmbushFormation = Stepper(Duel.Engagement == Duel.BreakoutMode ? "Breaking out" : "In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
             int escBefore = Breakout.DistanceChoice;
-            int coopBefore = CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0) + CoopSettings.StartRange * 10000 + CoopSettings.Spacing * 100000 + (CoopSettings.Teams ? 1000000 : 0) + CoopCommanders.Mode * 10000000;
+            int coopBefore = CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0) + CoopSettings.StartRange * 10000 + CoopSettings.Spacing * 100000 + (CoopSettings.Teams ? 1000000 : 0) + CoopCommanders.Mode * 10000000 + (CoopSettings.Escorts ? 100000000 : 0);
             if (Duel.Engagement == Duel.CoopMode)
             {
                 Note("Both players on one side against the mission's own enemies, run by the host's game. Pick any single mission; the client gets the host's.");
@@ -584,6 +585,11 @@ namespace ColdWatersMP
                 if (GUILayout.Button(CoopSettings.Teams ? "one per player" : "one", GUILayout.Width(110))) CoopSettings.Teams = !CoopSettings.Teams;
                 GUILayout.EndHorizontal();
                 Note("The enemy fleet attacks with a hunter-killer team. One per player: a ship hunting one of you no longer calls off the attack on the other. One: the game's own rule.");
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Escorts", GUILayout.Width(110));
+                if (GUILayout.Button(CoopSettings.Escorts ? "face the threat" : "turn away", GUILayout.Width(110))) CoopSettings.Escorts = !CoopSettings.Escorts;
+                GUILayout.EndHorizontal();
+                Note("When an attack starts the game turns every other surface ship away from it, sterns (and deaf baffles) towards you. Face the threat: escorts with a sonar turn towards it and listen for a minute or two instead.");
                 CoopCommanders.Mode = Stepper("Commanders", CoopCommanders.Mode, 2, CoopCommanders.ModeNames[CoopCommanders.Mode]);
                 Note(CoopCommanders.Mode == 1 ? "Each enemy unit gets a commander at random: bold (attacks on a weak contact, reloads faster), steady, or cautious (waits for a firm contact, reloads slower, keeps its active sonar off unless it leads the attack; cautious subs creep until the fight starts). Rarely, a reckless one: charges at full speed and ignores torpedoes." : "Every enemy unit fights as the game makes it.");
             }
@@ -635,7 +641,7 @@ namespace ColdWatersMP
                : Duel.Engagement == Duel.BreakoutMode ? "How far ahead of the breaking-out team the interceptors start, towards the zone (kept short of it); random inside this band."
                                                        : "The start range is random inside this band and not shown to anyone.");
             LockNote();
-            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation || escBefore != Breakout.DistanceChoice || coopBefore != CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0) + CoopSettings.StartRange * 10000 + CoopSettings.Spacing * 100000 + (CoopSettings.Teams ? 1000000 : 0) + CoopCommanders.Mode * 10000000;
+            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation || escBefore != Breakout.DistanceChoice || coopBefore != CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0) + CoopSettings.StartRange * 10000 + CoopSettings.Spacing * 100000 + (CoopSettings.Teams ? 1000000 : 0) + CoopCommanders.Mode * 10000000 + (CoopSettings.Escorts ? 100000000 : 0);
         }
 
         // ---------- a slider with two knobs (IMGUI in Unity 5.4 has none) ----------
