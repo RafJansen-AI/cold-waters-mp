@@ -943,6 +943,7 @@ namespace ColdWatersMP
             if (Patch_FireTube.InFireTube && Patch_FireTube.Launched == null) { Patch_FireTube.Launched = __instance; return; }
             if (CoopMatch.On && Duel.Session != null && Duel.Session.IsHost)
             {
+                if (Helos.AiDropping) { Weapons.OnAiFired(__instance, null); return; } // an AI helicopter's torpedo
                 Vessel from = __instance.vesselFiredFrom != null ? __instance.vesselFiredFrom : (Coop.Ctx != null ? Coop.Ctx.parentVessel : null);
                 if (from != null && Duel.IsHostile(from)) { Weapons.OnAiFired(__instance, from); return; }
             }

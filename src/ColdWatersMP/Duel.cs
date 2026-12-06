@@ -375,7 +375,9 @@ namespace ColdWatersMP
             // own ships; our bigger enemy list ran off their end in PresetLocations (IndexOutOfRange, Raf 27 Nov). We place
             // everyone ourselves, so those missions load like the others.
             if (d.usePresetPositions) { d.usePresetPositions = false; Log("~Mission uses preset positions: turned off for multiplayer"); }
-            d.numberOfHelicopters = 0;
+            // Co-op: the host keeps the mission's helicopters (its game runs them; the client sees copies, Helos.SendAi).
+            if (!(Session.IsHost && Duel.Engagement == CoopMode && CoopMatch.Count > 0)) d.numberOfHelicopters = 0;
+            else Log("Co-op: the mission's helicopters stay (" + d.numberOfHelicopters + "), run by us");
             d.numberOfAircraft = 0;
             // Per opponent (by player number): their puppet, then ghost subs for their decoys (same class, parked
             // until used). More opponents get fewer ghost slots each, so a big battle stays a sane vessel count.

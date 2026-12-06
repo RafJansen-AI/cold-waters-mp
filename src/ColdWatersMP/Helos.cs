@@ -69,6 +69,41 @@ namespace ColdWatersMP
             foreach (int slot in now) _ownAirborne.Add(slot);
         }
 
+        /// <summary>Co-op host: the mission's AI helicopters are sent like ours, in slots 128 and up, so the client sees them
+        /// (and can shoot them down). They still hunt only the host (their own sensing; co-op step for later).</summary>
+        public const int AiSlot0 = 128;
+        static readonly HashSet<int> _aiAirborne = new HashSet<int>();
+        public static bool AiDropping;
+        static void SendAi()
+        {
+            if (!CoopMatch.On || !Duel.Session.IsHost) return;
+            Helicopter[] hs = null;
+            try { hs = UIFunctions.globaluifunctions.combatai.enemyHelicopters; } catch (System.Exception) { }
+            HashSet<int> now = new HashSet<int>();
+            if (hs != null)
+                for (int i = 0; i < hs.Length && i < 100; i++)
+                {
+                    Helicopter h = hs[i];
+                    if (h == null || h.destroyed || h.databaseaircraftdata == null || !h.gameObject.activeInHierarchy) continue;
+                    int s = AiSlot0 + i, id = h.databaseaircraftdata.aircraftID;
+                    now.Add(s);
+                    Vector3 p = h.transform.position; Quaternion q = h.transform.rotation;
+                    Duel.Session.SendGame(G_HELO, w => { w.Write(s); w.Write(id); w.Write(p.x); w.Write(p.y); w.Write(p.z); w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); w.Write(0f); }, false);
+                }
+            foreach (int s in _aiAirborne) if (!now.Contains(s)) { int sc = s; Duel.Session.SendGame(G_HELO_GONE, w => w.Write(sc), true); }
+            _aiAirborne.Clear();
+            foreach (int s in now) _aiAirborne.Add(s);
+        }
+
+        static void AiShotDown(int slot, int by)
+        {
+            Helicopter[] hs = UIFunctions.globaluifunctions.combatai.enemyHelicopters;
+            int i = slot - AiSlot0;
+            if (hs == null || i < 0 || i >= hs.Length || hs[i] == null || hs[i].destroyed) return;
+            hs[i].durability = 0f;
+            Duel.Log("AI helicopter " + i + " shot down by our partner");
+        }
+
         /// <summary>Another game shot down our helicopter in that slot.</summary>
         static void OwnShotDown(int slot, int by)
         {
@@ -223,7 +258,7 @@ namespace ColdWatersMP
             {
                 int owner = rd.ReadInt32(), slot = rd.ReadInt32();
                 if (!Duel.InDuel || Duel.Session == null || from == Duel.Session.MyId) return true;
-                if (owner == Duel.Session.MyId) { OwnShotDown(slot, from); return true; }
+                if (owner == Duel.Session.MyId) { if (slot >= AiSlot0) AiShotDown(slot, from); else OwnShotDown(slot, from); return true; }
                 Remote d;
                 if (_remote.TryGetValue(Key(owner, slot), out d)) { Fall(d); Duel.Log("~Remote helicopter shot down (reported by player " + from + ")"); }
                 else _down.Add(Key(owner, slot));
@@ -241,12 +276,12 @@ namespace ColdWatersMP
             {
                 if (r != null) Remove(key, "replaced");
                 Opponent o = Duel.InGameById(from);
-                bool target = !Duel.IsAlly(o);
+                bool target = sl >= AiSlot0 || !Duel.IsAlly(o); // co-op: the host's AI helicopters are enemies
                 try { r = Build(from, sl, aid, p, q, target); }
                 catch (System.Exception ex) { Duel.Log("~Remote helicopter build failed: " + ex.Message); r = null; }
                 if (r == null) return true;
                 _remote[key] = r;
-                Duel.Log("~" + (o != null ? o.Label : "player " + from) + "'s helicopter is airborne (" + UIFunctions.globaluifunctions.database.databaseaircraftdata[aid].aircraftPrefabName + ")" + (r.Target ? ", an air target" : ""));
+                Duel.Log("~" + (sl >= AiSlot0 ? "AI" : o != null ? o.Label + "'s" : "player " + from + "'s") + " helicopter is airborne (" + UIFunctions.globaluifunctions.database.databaseaircraftdata[aid].aircraftPrefabName + ")" + (r.Target ? ", an air target" : ""));
             }
             r.Pos = p; r.Rot = q; r.Last = Time.time;
             if (cab != r.Cable)
@@ -340,7 +375,7 @@ namespace ColdWatersMP
         {
             if (!Duel.InDuel || Duel.Session == null) return;
             _sendTimer += Time.unscaledDeltaTime;
-            if (_sendTimer >= 0.2f) { _sendTimer = 0f; try { SendOwn(); } catch (System.Exception ex) { Duel.Log("~Helicopter send failed: " + ex.Message); } }
+            if (_sendTimer >= 0.2f) { _sendTimer = 0f; try { SendOwn(); SendAi(); } catch (System.Exception ex) { Duel.Log("~Helicopter send failed: " + ex.Message); } }
             List<int> stale = null; List<KeyValuePair<int, string>> drop = null;
             foreach (KeyValuePair<int, Remote> kv in _remote)
             {
@@ -382,6 +417,7 @@ namespace ColdWatersMP
 
         public static void Reset()
         {
+            _aiAirborne.Clear(); AiDropping = false;
             foreach (Remote r in _remote.Values) { Unregister(r); ClearDipIcon(r); if (r.Go != null) Object.Destroy(r.Go); }
             _remote.Clear(); _down.Clear(); _ownAirborne.Clear(); _sendTimer = 0f; OwnKills = 0; OppKills = 0;
         }
@@ -402,5 +438,16 @@ namespace ColdWatersMP
     static class Patch_DestroyAllAircraft_Helos
     {
         static void Prefix() { try { Helos.UnregisterAll(); } catch (System.Exception) { } }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op host: a torpedo an AI helicopter drops is sent to the client like other AI torpedoes.</summary>
+    [HarmonyPatch(typeof(Helicopter), "DropTorpedo")]
+    static class Patch_Coop_HeloDrop
+    {
+        static void Prefix() { Helos.AiDropping = CoopMatch.On && Duel.Session != null && Duel.Session.IsHost; }
+        static System.Exception Finalizer(System.Exception __exception) { Helos.AiDropping = false; return __exception; }
     }
 }
