@@ -301,3 +301,21 @@ Known gaps (next):
   campaign; the guest gets the host's prestige/awards as a share.
 - **v2 (big):** both players move on the strategic map (two task forces); not worth it before v0/v1 are played.
 - Effort guess: v0 1-2 sessions incl. testing on the strategic map; v1 2-3 more.
+
+### Co-op campaign prototype (6 Dec, late morning; on dev, off unless the host's engagement is Co-op vs AI)
+- **Hook:** a co-op host's campaign encounter takes the co-op path (Duel.BeforeLoadLevel). The flag to use is
+  `CampaignManager.isEncounter`: `GameDataManager.campaignMode` is false in an encounter (logged:
+  "LoadLevel outside single missions: missionMode False, campaignMode False ... campaign encounter").
+- **Tested once (NATO North Atlantic 1984, new campaign, test copies):** the host met 2 Victor I; the client, waiting in
+  a single mission, was rebuilt with the same two Victors run by the host; partner puppets on both sides; overlay
+  "Enemies afloat 2/2". So the encounter -> co-op path works.
+- **Broken:** the map. A campaign encounter keeps its location in CampaignManager (mapNavigation, the strategic-map
+  position), not in LevelLoadData: the match went out as "map 'mission 0' at 0,0" with no terrain, and the client's
+  game then threw IndexOutOfRange every frame (PlayerFunctions.TowedArrayToggle, HUD button colours; likely a knock-on
+  of the broken load). Next: send the campaign's combat map (CampaignManager.mapNavigation / GetCombatMapCoords and
+  whatever SetupTerrain reads when !missionMode) after the host's own terrain setup, and apply it on the client.
+- Test route (dev keys): host new campaign -> news screens -> orders -> Cast Off -> on the strategic map **hold** the
+  left mouse button towards an enemy marker (left = flank, right = patrol speed; a click does nothing) -> "new sonar
+  contact" = the encounter. DotMod's "Skip Mission" (Left Alt + Numpad /) gives new orders, not an encounter.
+- Campaign saves are in `%USERPROFILE%\AppData\LocalLow\Killerfish Games\Cold Waters\savegame`, shared with the GOG
+  install. NATO 1984 uses campaign002 (empty on this PC); no save was written in the tests (no autosave reached).
