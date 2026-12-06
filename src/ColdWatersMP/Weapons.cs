@@ -140,8 +140,23 @@ namespace ColdWatersMP
             Vector3 pos = t.transform.position; Vector3 eul = t.transform.eulerAngles;
             int carrierId = -1;
             if (carrier != null) _ownIds.TryGetValue(carrier, out carrierId);
-            S.SendGame(G_TORP_SPAWN, w => { w.Write(id); w.Write(weaponId); WriteV3(w, pos); WriteV3(w, eul); w.Write(payload); w.Write(carrierId); w.Write(sam); }, true);
+            S.SendGame(G_TORP_SPAWN, w => { w.Write(id); w.Write(weaponId); WriteV3(w, pos); WriteV3(w, eul); w.Write(payload); w.Write(carrierId); w.Write(sam); w.Write(-1); }, true);
             Duel.Log("Fired " + (sam ? "SAM" : "torpedo") + " #" + id + " (" + t.databaseweapondata.weaponName + ")");
+        }
+
+        /// <summary>Co-op host: a torpedo launched by one of our AI ships is sent like our own, so the other player sees it and
+        /// their game decides hits on their sub (step 2). Not counted as a shot of ours.</summary>
+        public static void OnAiFired(Torpedo t, Vessel launcher)
+        {
+            if (!Active || t == null || !CoopMatch.On || !S.IsHost || _ownIds.ContainsKey(t) || IsPuppetTorpedo(t)) return;
+            if (t.databaseweapondata == null || t.databaseweapondata.isMissile) return; // step 2: torpedoes only
+            int id = _nextId++;
+            _own[id] = t; _ownIds[t] = id;
+            int weaponId = t.databaseweapondata.weaponID;
+            Vector3 pos = t.transform.position; Vector3 eul = t.transform.eulerAngles;
+            int from = launcher != null ? launcher.vesselListIndex : -1;
+            S.SendGame(G_TORP_SPAWN, w => { w.Write(id); w.Write(weaponId); WriteV3(w, pos); WriteV3(w, eul); w.Write(false); w.Write(-1); w.Write(false); w.Write(from); }, true);
+            Duel.Log("AI torpedo #" + id + " (" + t.databaseweapondata.weaponName + ") from " + (launcher != null ? launcher.databaseshipdata.shipclass + " [" + from + "]" : "?") + " sent to the other player");
         }
 
         static void SendOwnTorpedoStates()
@@ -193,7 +208,7 @@ namespace ColdWatersMP
 
         // ---------- target side ----------
 
-        static void SpawnPuppetTorpedo(Opponent firer, int id, int weaponId, Vector3 pos, Vector3 eul, bool payload, bool sam, bool counts)
+        static void SpawnPuppetTorpedo(Opponent firer, int id, int weaponId, Vector3 pos, Vector3 eul, bool payload, bool sam, bool counts, int launcher)
         {
             if (firer == null || firer.Puppet == null) return;
             int key = Key(firer.Id, id);
@@ -203,6 +218,8 @@ namespace ColdWatersMP
             Torpedo t = go.GetComponent<Torpedo>();
             t.databaseweapondata = wd;
             t.vesselFiredFrom = firer.Puppet;
+            Vessel[] evl = GameDataManager.enemyvesselsonlevel;
+            if (launcher >= 0 && evl != null && launcher < evl.Length && evl[launcher] != null) { t.vesselFiredFrom = evl[launcher]; Duel.Log("~Co-op: AI torpedo #" + id + " from " + evl[launcher].databaseshipdata.shipclass + " [" + launcher + "], run by the host"); }
             t.whichNavy = 1;
             t.onWire = false;
             t.usesParachute = payload; // rocket payloads come down under a parachute
@@ -571,6 +588,7 @@ namespace ColdWatersMP
                 case G_TORP_SPAWN:
                 {
                     int id = r.ReadInt32(); int wid = r.ReadInt32(); Vector3 p = ReadV3(r); Vector3 e = ReadV3(r); bool payload = r.ReadBoolean(); int carrierId = r.ReadInt32(); bool sam = r.ReadBoolean();
+                    int launcher = r.BaseStream.Position + 4 <= r.BaseStream.Length ? r.ReadInt32() : -1; // co-op: the AI ship that fired it (enemy index), -1 the player
                     if (wid < 0 || wid >= UIFunctions.globaluifunctions.database.databaseweapondata.Length) { Duel.Log("Ignored a torpedo with an unknown weapon number " + wid); return true; }
                     Opponent firer = Duel.InGameById(from);
                     Incoming carrier;
@@ -580,7 +598,7 @@ namespace ColdWatersMP
                         Duel.Log(Tag(carrier.Firer, carrierId) + " released its payload");
                         Kill(Key(from, carrierId), false); // the payload takes over from here
                     }
-                    if (Duel.InDuel && firer != null) SpawnPuppetTorpedo(firer, id, wid, p, e, payload, sam, !payload || carrierId <= 0);
+                    if (Duel.InDuel && firer != null) SpawnPuppetTorpedo(firer, id, wid, p, e, payload, sam, launcher < 0 && (!payload || carrierId <= 0), launcher);
                     return true;
                 }
                 case G_TORP_STATE:
@@ -914,6 +932,11 @@ namespace ColdWatersMP
         static void Postfix(Torpedo __instance)
         {
             if (Patch_FireTube.InFireTube && Patch_FireTube.Launched == null) { Patch_FireTube.Launched = __instance; return; }
+            if (CoopMatch.On && Duel.Session != null && Duel.Session.IsHost)
+            {
+                Vessel from = __instance.vesselFiredFrom != null ? __instance.vesselFiredFrom : (Coop.Ctx != null ? Coop.Ctx.parentVessel : null);
+                if (from != null && Duel.IsHostile(from)) { Weapons.OnAiFired(__instance, from); return; }
+            }
             Torpedo parent = Patch_Torpedo_FixedUpdate.OwnParent;
             if (parent != null && __instance != parent && !Weapons.IsPuppetTorpedo(__instance) && !Weapons.IsOwnTorpedo(__instance))
             {

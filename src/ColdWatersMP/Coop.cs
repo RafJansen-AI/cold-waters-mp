@@ -33,7 +33,7 @@ namespace ColdWatersMP
         static readonly FieldInfo[] SmFields = typeof(SensorManager).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
         static readonly MethodInfo SonarCheckMethod = AccessTools.Method(typeof(SensorManager), "SonarCheck");
 
-        class Unit { public object[] Player, Partner; public bool OnPartner; public bool LoggedHeard; }
+        class Unit { public object[] Player, Partner; public bool OnPartner; public bool LoggedHeard; public float SwitchedAt = -1000f; }
         static readonly Dictionary<VesselAI, Unit> _units = new Dictionary<VesselAI, Unit>();
 
         static void Log(string s) { Duel.Log("Co-op test: " + s); }
@@ -94,7 +94,7 @@ namespace ColdWatersMP
             Vessel best = null; float bd = float.MaxValue;
             foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
             {
-                if (v == null || v == Partner || v.isSinking || v.vesselai == null || v.vesselai.isNeutral) continue;
+                if (v == null || v == Partner || v.isSinking || v.vesselai == null || v.vesselai.isNeutral || (CoopMatch.On && !Duel.IsHostile(v))) continue;
                 float d = Vector3.Distance(v.transform.position, me.transform.position);
                 if (d < bd) { bd = d; best = v; }
             }
@@ -103,7 +103,7 @@ namespace ColdWatersMP
             Vector3 p = best.transform.position + dir.normalized * (5000f / GameDataManager.yardsScale);
             Duel.Teleport(me, p, me.transform.eulerAngles.y);
             Log("you moved to 5 kyd from " + best.databaseshipdata.shipclass);
-            if (Partner != null) PartnerBeside();
+            if (Partner != null && !CoopMatch.On) PartnerBeside(); // in a co-op match the partner is the other player's own sub
         }
 
         /// <summary>Ctrl+F1 cycles: normal; AI deaf to the player; deaf + partner 25 dB louder.</summary>
@@ -207,7 +207,20 @@ namespace ColdWatersMP
                 if (ai == null || ai.sensordata == null) continue;
                 u.Player = Save(ai.sensordata);
                 bool hp = Heard(u.Player), hq = Heard(u.Partner);
-                bool onPartner = Deaf || (hq && (!hp || Db(u.Partner) > Db(u.Player)));
+                // Target choice (2 players): keep the current target while it is still heard; switch when it is lost, or when the
+                // other one is at least twice as strong and the last switch is 45 s (game time) ago. Without this the AI flipped
+                // between two subs 700 yd apart every check or two (network test 6 Dec).
+                bool onPartner;
+                if (Deaf) onPartner = true;
+                else if (!hp && !hq) onPartner = u.OnPartner;
+                else if (hp != hq) onPartner = hq;
+                else
+                {
+                    float cur = u.OnPartner ? Db(u.Partner) : Db(u.Player), oth = u.OnPartner ? Db(u.Player) : Db(u.Partner);
+                    bool sw = oth >= 2f * Mathf.Max(cur, 5f) && Time.time - u.SwitchedAt > 45f;
+                    onPartner = sw ? !u.OnPartner : u.OnPartner;
+                }
+                if (onPartner != u.OnPartner) u.SwitchedAt = Time.time;
                 if (onPartner != u.OnPartner)
                     Log(Name(ai) + " now acts on the " + (onPartner ? "partner's" : "player's") + " track (partner heard " + hq + " " + Db(u.Partner).ToString("F0") + ", player heard " + hp + " " + Db(u.Player).ToString("F0") + ")");
                 if (hq && !u.LoggedHeard) { u.LoggedHeard = true; Log(Name(ai) + " hears the partner at " + Kyd(ai.transform.position, Partner.transform.position) + " kyd"); }
