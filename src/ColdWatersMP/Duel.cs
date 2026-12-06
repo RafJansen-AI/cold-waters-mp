@@ -126,7 +126,7 @@ namespace ColdWatersMP
         public static int MyTeam;
 
         /// <summary>One opponent's name for messages: "the opponent" in a 1v1, else the player's name.</summary>
-        static string Who(Opponent o) { return Opps.Count <= 1 ? "the opponent" : o.Label; }
+        static string Who(Opponent o) { return CoopMatch.On ? "our partner" : Opps.Count <= 1 ? "the opponent" : o.Label; }
 
         static float _diagTimer;
 
@@ -394,6 +394,7 @@ namespace ColdWatersMP
             int n = r * (1 + SlotsPer);
             // Co-op: the mission's own enemies follow the puppet block (host: as rolled here; client: the host's list).
             CoopMatch.On = CoopMatch.Count > 0;
+            if (!CoopMatch.On && Session.IsHost && Engagement == CoopMode) { Log("Co-op vs AI: this mission has no enemy vessels to fight; it is played as a duel"); Say("Co-op: no enemies in this mission, so it is a duel"); }
             int h = CoopMatch.On ? CoopMatch.Count : 0;
             HostileStart = n; HostileCount = h;
             NeutralStart = n + h;
@@ -1226,7 +1227,7 @@ namespace ColdWatersMP
             if (AllAtStations) return true;
             bool first = _heldStations == null; // the game calls this again and again while held (5 a second in the 5 Dec log)
             _heldStations = mm;
-            if (first) Log("Waiting for " + (InGame.Count == 1 ? "the opponent" : "the other players") + " to reach battlestations (Ctrl+F8: start anyway)");
+            if (first) Log("Waiting for " + (CoopMatch.On ? "our partner" : InGame.Count == 1 ? "the opponent" : "the other players") + " to reach battlestations (Ctrl+F8: start anyway)");
             return false;
         }
 
@@ -1526,7 +1527,7 @@ namespace ColdWatersMP
             if (type == G_HVT) { OnHvtMessage(r); return; }
             if (Session.LastSender == Session.MyId) return; // never our own
             Opponent o = Sender;
-            string who = Opps.Count <= 1 ? "Opponent" : o.Label;
+            string who = CoopMatch.On ? "Partner" : Opps.Count <= 1 ? "Opponent" : o.Label;
             switch (type)
             {
                 case G_SUBCHOICE:
