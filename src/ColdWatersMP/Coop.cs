@@ -11,6 +11,7 @@
 //   (playervesselsonlevel[0] and VesselAI.playerVessel) set to the partner, and put back right after.
 // Two-player co-op only for now (Raf, 6 Dec): one partner, the louder track wins. C# 5 / .NET 3.5.
 using System.Collections;
+using System.IO;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -39,7 +40,7 @@ namespace ColdWatersMP
 
         public static bool Active
         {
-            get { return Partner != null && !Partner.isSinking && !Duel.InDuel && GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 && GameDataManager.playervesselsonlevel[0] != null; }
+            get { return Partner != null && !Partner.isSinking && (!Duel.InDuel || CoopMatch.On) && GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 && GameDataManager.playervesselsonlevel[0] != null; }
         }
 
         /// <summary>SonarCheck's "the player" (transpiler).</summary>
@@ -157,7 +158,7 @@ namespace ColdWatersMP
             List<VesselAI> ais = new List<VesselAI>();
             foreach (Vessel v in e)
             {
-                if (v == null || v == Partner || v.vesselai == null || v.vesselai.sensordata == null || v.vesselai.isNeutral) continue;
+                if (v == null || v == Partner || v.vesselai == null || v.vesselai.sensordata == null || v.vesselai.isNeutral || (CoopMatch.On && !Duel.IsHostile(v))) continue;
                 VesselAI ai = v.vesselai; ais.Add(ai);
                 Unit u;
                 if (!_units.TryGetValue(ai, out u)) { u = new Unit(); u.Player = Save(ai.sensordata); u.Partner = Fresh(ai.sensordata); _units[ai] = u; }
@@ -506,6 +507,101 @@ namespace ColdWatersMP
                     + (me == Coop.Partner ? "the partner" : "the player") + ", partner at " + (ai != null ? (Vector3.Distance(ai.transform.position, Coop.Partner.transform.position) * GameDataManager.yardsScale / 1000f).ToString("F1") : "?") + " kyd");
             }
             catch (System.Exception) { }
+        }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op over the network, step 1 (docs/COOP.md "The 2-player game"): the host picks the engagement "Co-op vs
+    /// AI" and starts a single mission; the mission's own enemy list (as the game rolled it for the host) travels with the
+    /// match, and both games build the same enemy list: the other player's puppet block first (as in a duel), then the
+    /// mission's AI ships ("hostiles"), then neutral traffic. The host runs the hostiles' AI (they hunt both players through
+    /// Coop.Target); the client shows them as copies, through the neutral-traffic machinery (Ambient), widened from
+    /// neutrals to every host-run vessel. Step 1 has no AI weapons on the client (its puppet can't be hit in the host's
+    /// game), no aircraft and no co-op result.</summary>
+    public static class CoopMatch
+    {
+        public static bool On;                       // the current mission is a co-op match (both games)
+        static int[] _cls; static string[] _beh; static bool[] _crit; static int[] _inst, _slots;
+        public static int Count { get { return _cls == null ? 0 : _cls.Length; } }
+
+        /// <summary>Host, before the duel rewrite: the mission's enemy list as the game rolled it.</summary>
+        public static void HostCapture(LevelLoadData d)
+        {
+            _cls = null; _beh = null; _crit = null; _inst = null; _slots = null;
+            if (Duel.Engagement != Duel.CoopMode || d == null || d.kmShipClasses == null) return;
+            int n = System.Math.Min(d.kmShipClasses.Length, 12);
+            _cls = new int[n]; _beh = new string[n]; _crit = new bool[n]; _inst = new int[n]; _slots = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                _cls[i] = d.kmShipClasses[i];
+                _beh[i] = d.enemyShipBehaviour != null && i < d.enemyShipBehaviour.Length && d.enemyShipBehaviour[i] != null ? d.enemyShipBehaviour[i] : "DEFENSIVE";
+                _crit[i] = d.enemyUnitMissionCritical != null && i < d.enemyUnitMissionCritical.Length && d.enemyUnitMissionCritical[i];
+                _inst[i] = d.kmShipInstances != null && i < d.kmShipInstances.Length ? d.kmShipInstances[i] : 0;
+                _slots[i] = d.kmSlots != null && i < d.kmSlots.Length ? d.kmSlots[i] : 0;
+            }
+            Duel.Log("Co-op: the mission's enemies for this match: " + n + " (" + Describe() + ")");
+        }
+
+        public static string Describe()
+        {
+            string s = "";
+            try
+            {
+                DatabaseShipData[] db = UIFunctions.globaluifunctions.database.databaseshipdata;
+                for (int i = 0; i < Count; i++)
+                {
+                    string c = _cls[i].ToString();
+                    foreach (DatabaseShipData x in db) if (x != null && x.shipID == _cls[i]) { c = x.shipclass; break; }
+                    s += (s.Length > 0 ? ", " : "") + c;
+                }
+            }
+            catch (System.Exception) { }
+            return s;
+        }
+
+        /// <summary>In the match message (appended at the end: older clients stop reading before it).</summary>
+        public static void Write(BinaryWriter w)
+        {
+            w.Write(Count);
+            for (int i = 0; i < Count; i++) { w.Write(_cls[i]); w.Write(_beh[i]); w.Write(_crit[i]); w.Write(_inst[i]); w.Write(_slots[i]); }
+        }
+
+        public static void Read(BinaryReader r, bool keep)
+        {
+            if (r.BaseStream.Position >= r.BaseStream.Length) { if (keep) _cls = null; return; }
+            int n = r.ReadInt32();
+            if (n < 0 || n > 12) throw new IOException("bad co-op list");
+            int[] cls = new int[n]; string[] beh = new string[n]; bool[] crit = new bool[n]; int[] inst = new int[n], slots = new int[n];
+            for (int i = 0; i < n; i++) { cls[i] = r.ReadInt32(); beh[i] = r.ReadString(); crit[i] = r.ReadBoolean(); inst[i] = r.ReadInt32(); slots[i] = r.ReadInt32(); }
+            if (!keep) return;
+            if (n == 0) { _cls = null; return; }
+            _cls = cls; _beh = beh; _crit = crit; _inst = inst; _slots = slots;
+            Duel.Log("Co-op: the host's mission enemies: " + n + " (" + Describe() + ")");
+        }
+
+        /// <summary>Both games, in the duel rewrite: the mission's enemies from index `at` (arrays already sized).</summary>
+        public static void Fill(LevelLoadData d, int at)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                d.kmShipClasses[at + i] = _cls[i]; d.enemyShipBehaviour[at + i] = _beh[i];
+                d.enemyUnitMissionCritical[at + i] = _crit[i]; d.kmShipInstances[at + i] = _inst[i]; d.kmSlots[at + i] = _slots[i];
+            }
+        }
+
+        /// <summary>Host, after the load: the hostiles hunt the other player too.</summary>
+        public static void AfterLoad()
+        {
+            if (!On) return;
+            Coop.Reset();
+            if (Duel.Session != null && Duel.Session.IsHost && Duel.InGame.Count > 0 && Duel.InGame[0].Puppet != null)
+            {
+                Coop.Partner = Duel.InGame[0].Puppet;
+                Duel.Log("Co-op: hostiles " + Duel.HostileStart + ".." + (Duel.HostileStart + Duel.HostileCount - 1) + " run here and hunt both of us; partner = " + Duel.InGame[0].Label + "'s " + Coop.Partner.databaseshipdata.shipclass);
+            }
+            else Duel.Log("Co-op: hostiles " + Duel.HostileStart + ".." + (Duel.HostileStart + Duel.HostileCount - 1) + " are run by the host");
         }
     }
 }

@@ -34,6 +34,11 @@ namespace ColdWatersMP
         static readonly List<int> _pool = new List<int>();     // every class that could have spawned: all go in the ID book
         public static int Count { get { return _list.Count; } }
         public static int Start { get { return Duel.NeutralStart; } }
+        // Every vessel the host runs and the client copies: co-op hostiles (Duel.HostileStart..) then neutrals. In a duel
+        // there are no hostiles and this is just the neutral range.
+        static int RunStart { get { return Duel.HostileStart; } }
+        static int RunCount { get { return Duel.HostileCount + _list.Count; } }
+        public static bool IsHostRun(Vessel v) { return IsNeutral(v) || Duel.IsHostile(v); }
 
         class Remote { public Vector3 Pos; public float Yaw, SpeedZ, Damage, T, LocalT; public bool Sinking, Have; }
         static Remote[] _remote = new Remote[0];
@@ -197,7 +202,7 @@ namespace ColdWatersMP
             if (ai == null || !Duel.InDuel || S == null || S.IsHost) return false;
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
             if (ev == null) return false;
-            for (int i = Start; i < ev.Length && i < Start + _list.Count; i++) if (ev[i] != null && ev[i].vesselai == ai) return true;
+            for (int i = RunStart; i < ev.Length && i < RunStart + RunCount; i++) if (ev[i] != null && ev[i].vesselai == ai) return true;
             return false;
         }
 
@@ -206,12 +211,12 @@ namespace ColdWatersMP
         {
             _sendTimer = 0f; _hitNeutral.Clear();
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
-            int n = ev == null ? 0 : System.Math.Max(0, System.Math.Min(_list.Count, ev.Length - Start));
+            int n = ev == null ? 0 : System.Math.Max(0, System.Math.Min(RunCount, ev.Length - RunStart));
             _remote = new Remote[n];
             for (int i = 0; i < n; i++) _remote[i] = new Remote();
             if (n == 0) return;
-            if (!S.IsHost) { for (int i = 0; i < n; i++) if (ev[Start + i] != null) Duel.AiOff(ev[Start + i]); }
-            else PlaceWhales(ev, n);
+            if (!S.IsHost) { for (int i = 0; i < n; i++) if (ev[RunStart + i] != null) Duel.AiOff(ev[RunStart + i]); }
+            else PlaceWhales(ev, System.Math.Max(0, System.Math.Min(_list.Count, ev.Length - Start)));
             Duel.Log("Neutral traffic in this duel: " + n + " (" + Describe() + ")" + (S.IsHost ? ", run by us" : ", run by the host"));
         }
 
@@ -263,7 +268,7 @@ namespace ColdWatersMP
                     w.Write(t); w.Write(n);
                     for (int i = 0; i < n; i++)
                     {
-                        Vessel v = Start + i < ev.Length ? ev[Start + i] : null;
+                        Vessel v = RunStart + i < ev.Length ? ev[RunStart + i] : null;
                         bool ok = v != null;
                         w.Write(ok);
                         if (!ok) continue;
@@ -280,7 +285,7 @@ namespace ColdWatersMP
             for (int i = 0; i < _remote.Length; i++)
             {
                 Remote s = _remote[i];
-                Vessel v = Start + i < ev.Length ? ev[Start + i] : null;
+                Vessel v = RunStart + i < ev.Length ? ev[RunStart + i] : null;
                 if (v == null || !s.Have) continue;
                 if (v.isSinking) continue; // the game sinks it from here on
                 float yaw = s.Yaw;
@@ -319,7 +324,7 @@ namespace ColdWatersMP
         /// <summary>Host, after the game handled the touch: an opponent torpedo copy that exploded on a neutral.</summary>
         public static void AfterTouch(Compartment c, Collider other)
         {
-            if (S == null || !S.IsHost || other == null || c == null || !IsNeutral(c.activeVessel)) return;
+            if (S == null || !S.IsHost || other == null || c == null || !IsHostRun(c.activeVessel)) return;
             Torpedo t = other.GetComponent<Torpedo>();
             if (t != null && t.destroyMe && Weapons.IsPuppetTorpedo(t)) _hitNeutral.Add(t);
         }
@@ -327,7 +332,7 @@ namespace ColdWatersMP
         /// <summary>Client: neutrals don't burn on their own here; the host's damage is applied as it comes.</summary>
         public static bool SkipBurning(DamageSystem ds)
         {
-            return Duel.InDuel && S != null && !S.IsHost && ds != null && IsNeutral(ds.parentVessel);
+            return Duel.InDuel && S != null && !S.IsHost && ds != null && IsHostRun(ds.parentVessel);
         }
 
         /// <summary>Host: did this opponent torpedo copy hit a neutral (not us)?</summary>
@@ -349,7 +354,7 @@ namespace ColdWatersMP
             }
             if (type != G_AMB_STATE) return false;
             float t = r.ReadSingle(); int n = r.ReadInt32();
-            if (n < 0 || n > 16) return true; // malformed
+            if (n < 0 || n > 32) return true; // malformed
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
             for (int i = 0; i < n; i++)
             {
@@ -362,7 +367,7 @@ namespace ColdWatersMP
                 if (s.Have && t <= s.T) continue;
                 bool first = !s.Have;
                 s.Pos = p; s.Yaw = yaw; s.SpeedZ = spd; s.T = t; s.LocalT = Time.time; s.Have = true;
-                Vessel v = ev != null && Start + i < ev.Length ? ev[Start + i] : null;
+                Vessel v = ev != null && RunStart + i < ev.Length ? ev[RunStart + i] : null;
                 if (v == null) continue;
                 if (first) { v.transform.position = p; v.transform.rotation = Quaternion.Euler(0f, yaw, 0f); }
                 if (frac != s.Damage || sinking != s.Sinking) { s.Damage = frac; s.Sinking = sinking; ApplyDamage(v, frac, sinking); }

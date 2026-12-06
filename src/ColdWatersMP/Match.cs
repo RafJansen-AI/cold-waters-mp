@@ -190,6 +190,7 @@ namespace ColdWatersMP
             AmbientInForce = _matchAmbient;
             ApplyVisibility(_matchReducedVis);
             Ambient.HostRoll(d);
+            CoopMatch.HostCapture(d);
             SendLast();
         }
 
@@ -212,6 +213,7 @@ namespace ColdWatersMP
                 Ambient.Write(w);
                 w.Write(amb);
                 w.Write(second); w.Write(three);
+                CoopMatch.Write(w);
             }, true);
             LastSummary = Describe(s);
             Duel.Log("Match sent: " + LastSummary);
@@ -316,6 +318,7 @@ namespace ColdWatersMP
             float amb = r.ReadSingle();
             if (amb > 200f) throw new System.IO.IOException("bad match message");
             bool second = r.ReadBoolean(), three = r.ReadBoolean();
+            CoopMatch.Read(r, !Duel.Session.IsHost);
             if (Duel.Session.IsHost) return true; // only the host decides
             _clientSecondChance = second; _clientThreeHits = three;
             _hostDifficulty = diff;

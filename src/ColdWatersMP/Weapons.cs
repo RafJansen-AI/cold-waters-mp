@@ -990,7 +990,7 @@ namespace ColdWatersMP
         {
             if (Duel.InDuel) { try { RoundDiag.OnTouch(__instance, otherObject); } catch (System.Exception) { } }
             if (Ghosts.IsGhost(__instance.activeVessel)) return false; // ghosts can't be hit
-            if (Ambient.IsNeutral(__instance.activeVessel)) return Ambient.AllowHit(__instance, otherObject); // the host decides
+            if (Ambient.IsHostRun(__instance.activeVessel)) return Ambient.AllowHit(__instance, otherObject); // the host decides (neutrals, co-op hostiles)
             if (!Duel.IsPuppet(__instance.activeVessel)) return true;
             // Torpedoes, mortar rounds and shells: the puppet's own player decides (their game has a copy).
             if (otherObject == null) return true;

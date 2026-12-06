@@ -56,6 +56,13 @@ namespace ColdWatersMP
         public static readonly List<Opponent> InGame = new List<Opponent>();
         /// <summary>Enemy-list index where neutral traffic starts (after every opponent's puppet and ghost slots).</summary>
         public static int NeutralStart = 1 + Ghosts.Slots;
+        /// <summary>Co-op: enemy-list range of the mission's own AI ships (run by the host); empty in a duel (HostileStart = NeutralStart).</summary>
+        public static int HostileStart = 1 + Ghosts.Slots, HostileCount = 0;
+        public static bool IsHostile(Vessel v)
+        {
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            return HostileCount > 0 && v != null && ev != null && v.vesselListIndex >= HostileStart && v.vesselListIndex < HostileStart + HostileCount && v.vesselListIndex < ev.Length && ev[v.vesselListIndex] == v;
+        }
         /// <summary>Decoy ghost slots per opponent in this mission.</summary>
         public static int SlotsPer = Ghosts.Slots;
 
@@ -376,14 +383,18 @@ namespace ColdWatersMP
             int r = InGame.Count;
             SlotsPer = r <= 1 ? Ghosts.Slots : System.Math.Max(2, Ghosts.Slots - (r - 1));
             int n = r * (1 + SlotsPer);
-            NeutralStart = n;
+            // Co-op: the mission's own enemies follow the puppet block (host: as rolled here; client: the host's list).
+            CoopMatch.On = CoopMatch.Count > 0;
+            int h = CoopMatch.On ? CoopMatch.Count : 0;
+            HostileStart = n; HostileCount = h;
+            NeutralStart = n + h;
             // The game caps the enemy list at GameDataManager.maxShips (15). Battles need more: raise it when
             // the mission plus room for neutral traffic would not fit. Its sonar and map arrays follow the
             // actual list length. A 1v1 duel (6 + 9) stays at 15.
-            int need = n + Ambient.MaxNeutrals;
+            int need = n + h + Ambient.MaxNeutrals;
             if (need > GameDataManager.maxShips) { Log("~Ship cap raised from " + GameDataManager.maxShips + " to " + need); GameDataManager.maxShips = need; }
-            d.enemyShipBehaviour = new string[n];
-            d.kmShipClasses = new int[n];
+            d.enemyShipBehaviour = new string[n + h];
+            d.kmShipClasses = new int[n + h];
             string names = "";
             List<int> classes = new List<int>();
             for (int k = 0; k < r; k++)
@@ -404,9 +415,10 @@ namespace ColdWatersMP
                 for (int i = o.Base; i < o.Base + 1 + SlotsPer; i++) { d.enemyShipBehaviour[i] = "DEFENSIVE"; d.kmShipClasses[i] = sid; }
                 names += (names.Length > 0 ? ", " : "") + ClassName(cls) + (pcls != cls ? " as " + ClassName(pcls) : "") + (r > 1 ? " (" + o.Label + ")" : "");
             }
-            d.enemyUnitMissionCritical = new bool[n];
-            d.kmShipInstances = new int[n];
-            d.kmSlots = new int[n];
+            d.enemyUnitMissionCritical = new bool[n + h];
+            d.kmShipInstances = new int[n + h];
+            d.kmSlots = new int[n + h];
+            if (h > 0) { CoopMatch.Fill(d, n); Log("Co-op: " + h + " mission enemies from index " + n + " (" + CoopMatch.Describe() + "), run by " + (Session.IsHost ? "us" : "the host")); }
             InDuel = true;
             if (r == 1) Log("Duel: mission rewritten to 1 enemy (" + names + ") + " + SlotsPer + " decoy ghosts, no aircraft; neutral traffic: " + Ambient.Count);
             else Log("Battle: mission rewritten to " + r + " other players (" + names + "), " + SlotsPer + " decoy ghosts each, no aircraft; neutral traffic: " + Ambient.Count);
@@ -457,6 +469,7 @@ namespace ColdWatersMP
             }
             try { Ghosts.Setup(); } catch (System.Exception ex) { Log("Ghost setup failed: " + ex.Message); }
             try { Ambient.Setup(); } catch (System.Exception ex) { Log("Neutral traffic setup failed: " + ex.Message); }
+            try { CoopMatch.AfterLoad(); } catch (System.Exception ex) { Log("Co-op setup failed: " + ex.Message); }
             LocalInMission = true; PlacementApplied = false;
             { HashSet<int> teams = new HashSet<int>(); teams.Add(MyTeam); foreach (Opponent o in InGame) teams.Add(o.Team); _teamsPlay = teams.Count >= 2; }
             if (InGame.Count > 1) Log("Battle: " + (_teamsPlay ? "two teams" : "every player for themselves") + ", " + (InGame.Count + 1) + " subs");
@@ -484,10 +497,10 @@ namespace ColdWatersMP
         }
 
         /// <summary>Who starts together: the lobby teams when there are two, else everyone on their own (free for all).</summary>
-        static int GroupOf(int id, int team) { return _teamsPlay ? team : id; }
+        static int GroupOf(int id, int team) { return CoopMatch.On ? 0 : _teamsPlay ? team : id; }
         static bool _teamsPlay;
         /// <summary>A player on our side in a team battle (their helicopter is not an air target for us).</summary>
-        public static bool IsAlly(Opponent o) { return o != null && _teamsPlay && o.Team == MyTeam; }
+        public static bool IsAlly(Opponent o) { return o != null && (CoopMatch.On || (_teamsPlay && o.Team == MyTeam)); }
 
         /// <summary>"ours vs theirs" for every weapon used; torpedoes and hits always, the rest only when used.</summary>
         static string MatchStats()
@@ -594,8 +607,8 @@ namespace ColdWatersMP
         /// the client in B). If that team is on both sides or neither, the host's side does.</summary>
         public static int AmbushFormation = 0;
         static int _flankStart = 1;
-        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier", "Scatter", "Breakout" };
-        public const int ScatterMode = 4, BreakoutMode = 5;
+        public static readonly string[] EngagementNames = { "Meeting", "Ambush", "Pursuit", "Barrier", "Scatter", "Breakout", "Co-op vs AI" };
+        public const int ScatterMode = 4, BreakoutMode = 5, CoopMode = 6;
         /// <summary>The window's team row: the team in formation, or the team breaking out.</summary>
         public static bool PicksTeam(int mode) { return UsesFormation(mode) || mode == BreakoutMode; }
         /// <summary>Ambush, Pursuit and Barrier put one side in formation (they need exactly two sides).</summary>
@@ -1258,6 +1271,7 @@ namespace ColdWatersMP
         /// else every player for themselves). A later sinking can still turn a defeat into a draw.</summary>
         static void CheckEnd()
         {
+            if (CoopMatch.On) return; // co-op: no player-vs-player result (step 1 has none yet)
             if (!InDuel || _breakoutOver) return; // a breakout already decided it
             HashSet<int> alive = new HashSet<int>();
             int mine = GroupOf(Session.MyId, MyTeam);
@@ -1302,6 +1316,7 @@ namespace ColdWatersMP
         public static void OnLeftMission(string how)
         {
             Coop.Reset();
+            CoopMatch.On = false;
             if (!InDuel && !LocalInMission) return;
             Log("Left the mission (" + how + ")");
             if (Session != null) Session.SendGame(G_INMISSION, w => w.Write(false), true);
