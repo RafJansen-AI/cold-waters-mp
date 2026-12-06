@@ -398,3 +398,15 @@ again, but the client was sunk 70 s later by a Kirov Metel's AT-2 payload ("AI t
 partner"). That is the first rocket-delivered AI torpedo seen hitting the client. Helicopter drops on the client remain
 unseen: near a Kirov group the client doesn't live long enough. They use the same path as rocket payloads (launcher -2
 instead of the ship's index), which now works.
+
+### 6 Dec, 10:45: guest campaign save: broken systems and flooding (logs coop-campaign-12, 13)
+- The guest save now also keeps flooding per compartment and destroyed systems, the way the campaign itself does
+  (CampaignManager.SetPlayerCampaignData / GetPlayerCampaignData, read): destroyed = repair timer 10000; restored with
+  `KnockoutSubsystem(name, true)`; TUBES only via its timer, destroyed tubes carry status -200 and are never reloaded.
+- Found in testing: knocked out in `InitialiseWeapons`, the system came back working before the fight (something resets
+  damage control after that point; the hull damage points do stay). Systems and flooding are now restored at
+  battlestations (2 s after the HUD is up), and the guest file isn't written before that.
+- Tested with a new dev key, Ctrl+Shift+F12 (+20% hull damage, knocks out the next working system): encounter 1 "knocked
+  out BOWSONAR"; next encounter "hull damage 40%, out of action: BOWSONAR", at battlestations "damage carried over",
+  damage control showed Bow Sonar out and Hull 60%, and the next dev knockout went to TOWED (so Bow Sonar stayed out).
+  Flooding: carried the same way, untested (no flooding in the tests). Damage decals: not carried.

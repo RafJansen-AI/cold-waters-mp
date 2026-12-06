@@ -46,6 +46,7 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Ctrl+Shift+F2 | Host: sink the nearest enemy |
 | Ctrl+Shift+F3 | Show every vessel on the map (the game's debug view) |
 | Ctrl+Shift+F11 | Sink your own sub |
+| Ctrl+Shift+F12 | Damage your own sub: +20% hull, one more system out of action (campaign carry-over tests) |
 | Ctrl+F4 / Ctrl+Shift+F4 / Ctrl+F1 | One-game test without a second player: a mission vessel becomes a stand-in partner / put it beside you / AI deaf to you |
 
 ## Campaign (prototype)
@@ -62,4 +63,4 @@ The host plays a campaign; the partner joins each encounter as a guest.
 The guest's sub keeps its torpedoes, countermeasures and hull damage from one encounter to the next (file
 `BepInEx\cwmp-coop-guest.txt`; delete it for a fresh sub). Empty tubes are reloaded from stores between encounters.
 The guest gets a fresh sub when the host has been in port (the host's stores went up), when the guest's last sub was
-lost, when the guest picks another class, or in another campaign. Flooding and broken systems are not kept yet.
+lost, when the guest picks another class, or in another campaign. Broken systems and flooding are kept too (systems come back out of action at battlestations); hull decals are not.

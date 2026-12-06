@@ -199,7 +199,11 @@ namespace ColdWatersMP
             {
                 if (Input.GetKeyDown(KeyCode.F9)) { _overlayMode = (_overlayMode + 1) % 3; if (!_devKeys.Value && _overlayMode == 0) _overlayMode = 1; _overlayCfg.Value = _overlayMode; }
                 if (Input.GetKeyDown(KeyCode.F6)) _showSettings = !_showSettings;
-                if (Input.GetKeyDown(KeyCode.F12)) RequestReconnect(true);
+                if (Input.GetKeyDown(KeyCode.F12))
+                {
+                    if (_devKeys.Value && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) { try { CoopGuest.DevDamageSelf(); } catch (System.Exception ex) { Log("~Dev damage failed: " + ex.Message); } }
+                    else RequestReconnect(true);
+                }
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F7)) Duel.DebugTeleportNearOpponent(_teleportNm.Value);
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F3)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.ToggleTruth(); else RenderProbe.Start(); } // dev: watch the render state for 20 s
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F2)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.DevSinkNearest(); else RenderProbe.NextStep(); } // dev: switch render candidates off one at a time

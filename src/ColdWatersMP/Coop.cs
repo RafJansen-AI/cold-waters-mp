@@ -1295,6 +1295,7 @@ namespace ColdWatersMP
         {
             public string Key = "", Class = ""; public int HostStoresAtStart; public float HostSeconds; public bool Lost;
             public int[] Torps, Vls, Tubes, InTube; public int Noisemakers, Decoys; public float Damage;
+            public float[] Flood, FloodTotal; public bool[] Broken; // flooding per compartment; systems destroyed (as the campaign keeps them)
         }
 
         static string FilePath { get { return Path.Combine(Paths.BepInExRootPath, "cwmp-coop-guest.txt"); } }
@@ -1309,7 +1310,8 @@ namespace ColdWatersMP
                 "# Cold Waters MP: the co-op guest's sub in the host's campaign (deleting this file gives a fresh sub)",
                 "key=" + s.Key, "class=" + s.Class, "hoststores=" + s.HostStoresAtStart, "hostseconds=" + F(s.HostSeconds), "lost=" + s.Lost,
                 "torpedoes=" + Ints(s.Torps), "vls=" + Ints(s.Vls), "tubes=" + Ints(s.Tubes), "intube=" + Ints(s.InTube),
-                "noisemakers=" + s.Noisemakers, "decoys=" + s.Decoys, "damage=" + F(s.Damage) };
+                "noisemakers=" + s.Noisemakers, "decoys=" + s.Decoys, "damage=" + F(s.Damage),
+                "flooding=" + Floats(s.Flood), "floodingtotal=" + Floats(s.FloodTotal), "broken=" + Bools(s.Broken) };
             File.WriteAllLines(FilePath, l);
         }
 
@@ -1330,6 +1332,8 @@ namespace ColdWatersMP
                     case "tubes": s.Tubes = ParseInts(v); break; case "intube": s.InTube = ParseInts(v); break;
                     case "noisemakers": s.Noisemakers = int.Parse(v); break; case "decoys": s.Decoys = int.Parse(v); break;
                     case "damage": s.Damage = PF(v); break;
+                    case "flooding": s.Flood = ParseFloats(v); break; case "floodingtotal": s.FloodTotal = ParseFloats(v); break;
+                    case "broken": s.Broken = ParseBools(v); break;
                 }
             }
             return s;
@@ -1339,7 +1343,7 @@ namespace ColdWatersMP
         static bool _applied; static float _saveAt; static bool _lostSaved;
         public static int Restores;
 
-        public static void Reset() { _applied = false; _saveAt = 0f; _lostSaved = false; }
+        public static void Reset() { _applied = false; _saveAt = 0f; _lostSaved = false; _pendingDamage = null; }
 
         /// <summary>PlayerFunctions.InitialiseWeapons, where a campaign player's stores are restored.</summary>
         public static void Apply()
@@ -1369,7 +1373,7 @@ namespace ColdWatersMP
                 int reloaded = 0;
                 for (int i = 0; i < ws.weaponInTube.Length; i++)
                 {
-                    if (ws.weaponInTube[i] >= 0) continue;
+                    if (ws.weaponInTube[i] >= 0 || ws.tubeStatus[i] == -200) continue; // loaded, or destroyed (-200, read)
                     int d = def[i];
                     int spare = d >= 0 && d < ws.currentTorpsOnBoard.Length ? ws.currentTorpsOnBoard[d] : 0;
                     if (d >= 0) foreach (int w in ws.weaponInTube) if (w == d) spare--;
@@ -1379,11 +1383,76 @@ namespace ColdWatersMP
                 if (reloaded > 0) Duel.Log("Co-op campaign: " + reloaded + " tube(s) reloaded between encounters");
                 ws.noisemakersOnBoard = s.Noisemakers; ws.towedDecoysOnBoard = s.Decoys;
                 if (me.damagesystem != null) me.damagesystem.shipCurrentDamagePoints = s.Damage;
+                // Systems and flooding: at battlestations (set here they were reset again before the fight, seen 6 Dec).
+                _pendingDamage = s;
+                string dmgNote = BrokenNames(s).Length > 0 ? ", out of action: " + BrokenNames(s) : "";
                 Restores++;
                 float dmg = me.damagesystem != null && me.damagesystem.shipTotalDamagePoints > 0f ? s.Damage / me.damagesystem.shipTotalDamagePoints * 100f : 0f;
-                Duel.SayPublic("Co-op campaign: your " + me.databaseshipdata.shipclass + " as you left it: " + (Sum(s.Torps) + Sum(s.Vls)) + " weapons aboard (tubes included), " + s.Noisemakers + " noisemakers, hull damage " + dmg.ToString("F0") + "%");
+                Duel.SayPublic("Co-op campaign: your " + me.databaseshipdata.shipclass + " as you left it: " + (Sum(s.Torps) + Sum(s.Vls)) + " weapons aboard (tubes included), " + s.Noisemakers + " noisemakers, hull damage " + dmg.ToString("F0") + "%" + dmgNote);
             }
             catch (System.Exception ex) { Duel.Log("Co-op campaign restore failed (fresh sub): " + ex.Message); }
+        }
+
+        /// <summary>Flooding and destroyed systems, the way CampaignManager.GetPlayerCampaignData restores them (read): flooding
+        /// arrays copied; a destroyed system is marked offline and knocked out for good (KnockoutSubsystem(name, true)); for
+        /// TUBES only the repair timer is set (10000 = destroyed), the tubes themselves carry status -200.</summary>
+        static string RestoreDamage(State s)
+        {
+            DamageControl dc = UIFunctions.globaluifunctions.playerfunctions.damagecontrol;
+            if (dc == null) return "";
+            string note = "";
+            if (s.Flood != null && dc.compartmentCurrentFlooding != null && s.Flood.Length == dc.compartmentCurrentFlooding.Length
+                && s.FloodTotal != null && dc.compartmentTotalFlooding != null && s.FloodTotal.Length == dc.compartmentTotalFlooding.Length)
+            {
+                float f = 0f;
+                for (int i = 0; i < s.Flood.Length; i++) { dc.compartmentCurrentFlooding[i] = s.Flood[i]; dc.compartmentTotalFlooding[i] = s.FloodTotal[i]; f += s.Flood[i]; }
+                if (f > 0f) note += ", flooding kept";
+            }
+            if (s.Broken != null && dc.damageControlCurrentTimers != null && s.Broken.Length == dc.damageControlCurrentTimers.Length)
+            {
+                List<DatabaseSubsystemsData> subs = UIFunctions.globaluifunctions.database.databasesubsystemsdata;
+                List<string> names = new List<string>();
+                for (int i = 0; i < s.Broken.Length && i < subs.Count; i++)
+                {
+                    if (!s.Broken[i]) continue;
+                    string n = subs[i].subsystem;
+                    if (dc.subsystemOffline != null && i < dc.subsystemOffline.Length) dc.subsystemOffline[i] = true;
+                    if (n != "TUBES") dc.KnockoutSubsystem(n, true);
+                    else dc.damageControlCurrentTimers[DamageControl.GetSubsystemIndex("TUBES")] = 10000f;
+                    names.Add(n);
+                }
+                if (names.Count > 0) note += ", out of action: " + string.Join(", ", names.ToArray());
+            }
+            return note;
+        }
+
+        static State _pendingDamage;
+        static string BrokenNames(State s)
+        {
+            List<string> n = new List<string>();
+            try { List<DatabaseSubsystemsData> subs = UIFunctions.globaluifunctions.database.databasesubsystemsdata; if (s.Broken != null) for (int i = 0; i < s.Broken.Length && i < subs.Count; i++) if (s.Broken[i]) n.Add(subs[i].subsystem); }
+            catch (System.Exception) { }
+            return string.Join(", ", n.ToArray());
+        }
+
+        static string Floats(float[] a) { if (a == null) return "-"; string[] s = new string[a.Length]; for (int i = 0; i < a.Length; i++) s[i] = F(a[i]); return string.Join(",", s); }
+        static float[] ParseFloats(string s) { if (s == "-" || s == null) return null; if (s.Length == 0) return new float[0]; string[] p = s.Split(','); float[] a = new float[p.Length]; for (int i = 0; i < p.Length; i++) a[i] = PF(p[i]); return a; }
+        static string Bools(bool[] a) { if (a == null) return "-"; char[] c = new char[a.Length]; for (int i = 0; i < a.Length; i++) c[i] = a[i] ? '1' : '0'; return new string(c); }
+        static bool[] ParseBools(string s) { if (s == "-" || s == null) return null; bool[] a = new bool[s.Length]; for (int i = 0; i < s.Length; i++) a[i] = s[i] == '1'; return a; }
+
+        /// <summary>Dev key (Ctrl+Shift+F12): damage our own sub for testing the carry-over: +20% hull damage and one more
+        /// system knocked out for good (the next one in the game's list that still works, never TUBES).</summary>
+        public static void DevDamageSelf()
+        {
+            Vessel me = GameDataManager.playervesselsonlevel[0];
+            if (me == null || me.damagesystem == null) return;
+            me.damagesystem.shipCurrentDamagePoints += 0.2f * me.damagesystem.shipTotalDamagePoints;
+            DamageControl dc = UIFunctions.globaluifunctions.playerfunctions.damagecontrol;
+            List<DatabaseSubsystemsData> subs = UIFunctions.globaluifunctions.database.databasesubsystemsdata;
+            string hit = "none";
+            for (int i = 0; dc != null && i < subs.Count && dc.damageControlCurrentTimers != null && i < dc.damageControlCurrentTimers.Length; i++)
+                if (subs[i].subsystem != "TUBES" && dc.damageControlCurrentTimers[i] != 10000f) { dc.KnockoutSubsystem(subs[i].subsystem, true); hit = subs[i].subsystem; break; }
+            Duel.SayPublic("Dev: own sub damaged: hull " + (me.damagesystem.shipCurrentDamagePoints / me.damagesystem.shipTotalDamagePoints * 100f).ToString("F0") + "%, knocked out " + hit);
         }
 
         static bool Same(int[] a, int[] b) { return a == null ? b == null || b.Length == 0 : b != null && a.Length == b.Length; }
@@ -1391,7 +1460,17 @@ namespace ColdWatersMP
         /// <summary>Guest, in a co-op campaign encounter: keep the file current (every 10 s; lost when the sub sinks).</summary>
         public static void Tick()
         {
-            if (!Guest || !Duel.InDuel || Time.realtimeSinceStartup < _saveAt || _lostSaved) return;
+            if (!Guest || !Duel.InDuel) return;
+            if (_pendingDamage != null)
+            {
+                if (!Duel.InCombat) return; // no saving before the carried-over damage is back
+                State p = _pendingDamage; _pendingDamage = null;
+                try { string n = RestoreDamage(p); if (n.Length > 0) Duel.Log("Co-op campaign: damage carried over at battlestations" + n); }
+                catch (System.Exception ex) { Duel.Log("Co-op campaign damage restore failed: " + ex.Message); }
+                _saveAt = Time.realtimeSinceStartup + 10f;
+                return;
+            }
+            if (Time.realtimeSinceStartup < _saveAt || _lostSaved) return;
             _saveAt = Time.realtimeSinceStartup + 10f;
             try
             {
@@ -1401,6 +1480,17 @@ namespace ColdWatersMP
                 State s = new State { Key = Key, Class = me.databaseshipdata.shipPrefabName, HostStoresAtStart = HostStores, HostSeconds = HostSeconds, Lost = me.isSinking,
                     Torps = ws.currentTorpsOnBoard, Vls = ws.hasVLS ? ws.vlsCurrentTorpsOnBoard : null, Tubes = ws.tubeStatus, InTube = ws.weaponInTube,
                     Noisemakers = ws.noisemakersOnBoard, Decoys = ws.towedDecoysOnBoard, Damage = me.damagesystem != null ? me.damagesystem.shipCurrentDamagePoints : 0f };
+                DamageControl dc = UIFunctions.globaluifunctions.playerfunctions.damagecontrol;
+                if (dc != null)
+                {
+                    s.Flood = dc.compartmentCurrentFlooding; s.FloodTotal = dc.compartmentTotalFlooding;
+                    if (dc.damageControlCurrentTimers != null)
+                    {
+                        // As CampaignManager.SetPlayerCampaignData (read): a system is destroyed when its repair timer is 10000.
+                        s.Broken = new bool[dc.damageControlCurrentTimers.Length];
+                        for (int i = 0; i < s.Broken.Length; i++) s.Broken[i] = dc.damageControlCurrentTimers[i] == 10000f;
+                    }
+                }
                 Save(s);
                 if (s.Lost) { _lostSaved = true; Duel.Log("Co-op campaign: our sub is lost; the next encounter starts with a fresh one"); }
             }
