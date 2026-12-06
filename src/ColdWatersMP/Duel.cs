@@ -342,7 +342,8 @@ namespace ColdWatersMP
             NanGuard.Reset();
             // Co-op campaign prototype (6 Dec): a co-op host's campaign encounter takes the same path as a single mission; the
             // client joins from any single mission, rebuilt from the host's encounter. Duels stay single-mission only.
-            bool coopCampaign = Active && GameDataManager.campaignMode && Session.IsHost && Engagement == CoopMode;
+            // GameDataManager.campaignMode is false in a campaign encounter (seen 6 Dec); CampaignManager.isEncounter is set.
+            bool coopCampaign = Active && !GameDataManager.missionMode && !GameDataManager.trainingMode && CampaignManager.isEncounter && Session.IsHost && Engagement == CoopMode;
             if (coopCampaign) Log("Co-op campaign: this campaign encounter is played in co-op (prototype)");
             if (!Active || (!GameDataManager.missionMode && !coopCampaign)) return true;
             SyncRoster();
