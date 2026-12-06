@@ -1,6 +1,11 @@
 # Cold Waters MP 1.1.0
 
-New engagement types, high-value targets, host damage rules and a tidier multiplayer window. All players need 1.1.0: older versions are refused at connect.
+New engagement types, high-value targets, host damage rules and a tidier multiplayer window. Also, one serious bug fixed. All players need 1.1.0: older versions are refused at connect.
+
+**How to get it** (close the game first; your settings are kept):
+- **Already have the mod, with JSGME:** disable ColdWatersMP in JSGME, delete `MODS\ColdWatersMP`, extract `ColdWatersMP-1.1.0.zip` into `MODS`, enable it again.
+- **Already have the mod, without JSGME:** download `ColdWatersMP-Setup-1.1.0.zip`, extract it and double-click `Install.cmd`. Or copy the contents of the `ColdWatersMP` folder from the other zip over your Cold Waters folder.
+- **New here:** download `ColdWatersMP-Setup-1.1.0.zip`, extract it and double-click `Install.cmd`. It installs DotMod too if you don't have it.
 
 ## New since 1.0.0
 
