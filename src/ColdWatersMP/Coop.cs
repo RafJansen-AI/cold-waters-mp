@@ -82,7 +82,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { Partner = null; _partnerIndex = -1; _units.Clear(); Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { RealPlayer = null; _depth = 0; Partner = null; _partnerIndex = -1; _units.Clear(); Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -199,6 +199,8 @@ namespace ColdWatersMP
 
         // ---------- attacking: "the player" is the partner while a unit acts on its track ----------
         static readonly FieldInfo PV = AccessTools.Field(typeof(VesselAI), "playerVessel");
+        public static Vessel RealPlayer;  // the real player while "the player" is swapped to the partner (null otherwise)
+        static int _depth;
         public struct Swap { public bool On; public Vessel Player; public VesselAI Ai; public Vessel AiPlayer; }
 
         public static Swap Begin(VesselAI ai)
@@ -207,6 +209,7 @@ namespace ColdWatersMP
             Unit u;
             if (ai == null || InPass || !Active || !_units.TryGetValue(ai, out u) || !u.OnPartner) return s;
             s.On = true; s.Player = GameDataManager.playervesselsonlevel[0]; s.Ai = ai; s.AiPlayer = (Vessel)PV.GetValue(ai);
+            if (_depth++ == 0) RealPlayer = s.Player;
             GameDataManager.playervesselsonlevel[0] = Partner; PV.SetValue(ai, Partner);
             return s;
         }
@@ -214,6 +217,7 @@ namespace ColdWatersMP
         public static void End(Swap s)
         {
             if (!s.On) return;
+            if (--_depth == 0) RealPlayer = null;
             GameDataManager.playervesselsonlevel[0] = s.Player;
             if (s.Ai != null) PV.SetValue(s.Ai, s.AiPlayer);
         }
@@ -331,6 +335,30 @@ namespace ColdWatersMP
                     + (me == Coop.Partner ? "the partner" : "the real player") + ", partner at " + (ai != null ? (Vector3.Distance(ai.transform.position, Coop.Partner.transform.position) * GameDataManager.yardsScale / 1000f).ToString("F1") : "?") + " kyd");
             }
             catch (System.Exception) { }
+        }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>VesselAI.FixedUpdate draws the AI's active-sonar ping on the player's map with DrawPingLine, which aims the
+    /// line from "the player" to the pinging vessel. During the swap that was the partner, so the player saw a ping line
+    /// at the partner's bearing from his own position (Raf, 6 Dec: pings from the south-east with nothing there). The map
+    /// is the real player's: draw it with the real player.</summary>
+    [HarmonyPatch(typeof(TacticalMap), "DrawPingLine")]
+    static class Patch_Coop_PingLine
+    {
+        static void Prefix(out Vessel __state)
+        {
+            __state = null;
+            if (Coop.RealPlayer == null) return;
+            __state = GameDataManager.playervesselsonlevel[0];
+            GameDataManager.playervesselsonlevel[0] = Coop.RealPlayer;
+        }
+        static System.Exception Finalizer(System.Exception __exception, Vessel __state)
+        {
+            if (__state != null) GameDataManager.playervesselsonlevel[0] = __state;
+            return __exception;
         }
     }
 }
