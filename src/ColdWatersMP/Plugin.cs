@@ -205,6 +205,8 @@ namespace ColdWatersMP
                     PlayerInfo me = _session.Players.Find(p => p.Id == _session.MyId);
                     if (me != null) { Log("~Ctrl+F10: switching own team"); _session.PickTeam(me.Id, 1 - me.Team); }
                 }
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F4)) Coop.CycleStandIn(); // dev: co-op test, a mission vessel becomes the partner
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F1)) Coop.ToggleDeaf(); // dev: co-op test, AI ignores the player
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F11)) _session.SendChat("ping from " + _playerName.Value + " at " + Time.realtimeSinceStartup.ToString("F1") + "s");
             }
             try { _session.Update(); }
@@ -215,6 +217,7 @@ namespace ColdWatersMP
             try { RenderProbe.Tick(); } catch (System.Exception) { }
             try { Match.HoldVisibility(); } catch (System.Exception) { }
             try { Diagnostics.Tick(_session); } catch (System.Exception) { }
+            try { Coop.Tick(); } catch (System.Exception) { }
         }
 
         void OnApplicationQuit() { Diagnostics.BackupSession(); }

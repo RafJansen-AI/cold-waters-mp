@@ -176,3 +176,16 @@ player. Test that in **one game, no network**: a dev key in a stock single missi
 as a normal sub) a few miles from the player, and the hooks above (sonar copy, radar/MAD second call, `playerVessel`
 swap) let the AI hunt it. Success: the AI detects it, closes, fires, and its torpedoes home on it while the player
 stays quiet. Then continue with step 2 (host-run hostiles on the client).
+
+## Step 1 result (6 Dec, one game, `Coop.cs`, dev keys)
+
+Test build: Ctrl+F4 makes a mission vessel the stand-in partner (AI off), Ctrl+F1 cycles normal / AI deaf to the player /
+deaf + partner 25 dB louder. Mission "In the Presence of Wolves", player LA 17-19 kyd away.
+- The second sonar pass works: the transpiler redirects all 37 player reads in `SonarCheck`; AI subs heard the stand-in
+  (Juliett at 11.9 kyd, Whiskey at 6.0 kyd, with the +25 dB switch; a parked diesel at normal noise was not heard at 6 kyd).
+- The AI took the partner's track, became KILLER and closed (Whiskey 6.0 -> 2.8 kyd in two minutes).
+- The Whiskey fired three torpedoes with "the player" swapped to the partner (5.9, 4.0, 3.0 kyd). About 15 s after the
+  last log line the stand-in Kilo was sinking or gone (the test stops when it is); the hit itself was not logged or watched.
+- Not yet checked: the player's own picture during the second pass (no visible side effects seen), AI behaviour with
+  both tracks live (deaf off), radar/MAD/ESM, aircraft.
+Next: log hits on the partner, run with deaf off (track choice between two targets), then step 2.

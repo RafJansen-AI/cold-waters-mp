@@ -1301,6 +1301,7 @@ namespace ColdWatersMP
         /// <summary>We left the mission (action report, quit, back to main). Safe to call more than once.</summary>
         public static void OnLeftMission(string how)
         {
+            Coop.Reset();
             if (!InDuel && !LocalInMission) return;
             Log("Left the mission (" + how + ")");
             if (Session != null) Session.SendGame(G_INMISSION, w => w.Write(false), true);
