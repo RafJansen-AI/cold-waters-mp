@@ -383,3 +383,11 @@ Known gaps (next):
   stayed frozen where they were, for good. The host's game then said "weapons nearby" and kept Leave Combat away. Now
   their copies are removed when they leave ("1 weapon copy from CptRed removed (they left the mission)"), and the host
   could leave combat.
+
+### 6 Dec, 10:25: stress test (log coop-stress-1)
+Mission 5, Enemies "Twice as many" (8 hostiles: Kashin, Kirov, Krivak I/Kresta, Sierra, doubled), AI "Relentless" (salvo
+3 -> 5, weapons in play 13 -> 26). Both games: 32 fps average (as in every other test on this PC with two copies), no
+stalls over 0.5 s after the load, ping 35-46 ms, 0 resent messages, 0 Unity errors. The Kirov group put 10 weapons in
+the water in 100 s and sank the host 2 min after it was moved 5 kyd from a Kashin. Balance note: Relentless against a
+surface group with Metel rockets is very hard for two subs; "Aggressive" is the better default for surface-group
+missions.
