@@ -162,7 +162,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { _exitShown = false; _decidedAt = -1f; CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { HeloCtx = null; _heloTarget.Clear(); _exitShown = false; _decidedAt = -1f; CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -318,10 +318,29 @@ namespace ColdWatersMP
         public static Vessel Target()
         {
             Vessel real = GameDataManager.playervesselsonlevel[0];
+            if (HeloCtx != null) return HeloTarget(HeloCtx, real);
             Unit u;
             if (Ctx == null || InPass || !Active || !_units.TryGetValue(Ctx, out u) || !u.OnPartner) return real;
             return Partner;
         }
+
+        // AI helicopters (co-op): the game gives them "the player's" true position as a waypoint (SetPlayerPositionAsWaypoint), so
+        // for a helicopter "the player" is the nearer of the two subs, kept for 60 s (no flip-flopping over a dip).
+        public static Helicopter HeloCtx;
+        static readonly Dictionary<Helicopter, KeyValuePair<Vessel, float>> _heloTarget = new Dictionary<Helicopter, KeyValuePair<Vessel, float>>();
+        static Vessel HeloTarget(Helicopter h, Vessel real)
+        {
+            if (!Active || !CoopMatch.On || h == null || real == null) return real;
+            KeyValuePair<Vessel, float> kv;
+            if (_heloTarget.TryGetValue(h, out kv) && kv.Key != null && !kv.Key.isSinking && Time.time < kv.Value) return kv.Key;
+            Vector3 p = h.transform.position;
+            Vessel pick = real.isSinking ? Partner : Partner.isSinking ? real : (Vector3.Distance(p, Partner.transform.position) < Vector3.Distance(p, real.transform.position) ? Partner : real);
+            if (!_heloTarget.ContainsKey(h) || _heloTarget[h].Key != pick) Log("AI helicopter goes for " + (pick == Partner ? "the partner" : "the player"));
+            _heloTarget[h] = new KeyValuePair<Vessel, float>(pick, Time.time + 60f);
+            return pick;
+        }
+        public static Helicopter EnterHelo(Helicopter h) { Helicopter prev = HeloCtx; HeloCtx = h; return prev; }
+        public static void LeaveHelo(Helicopter prev) { HeloCtx = prev; }
 
         public static VesselAI Enter(VesselAI ai) { VesselAI prev = Ctx; if (ai != null) Ctx = ai; return prev; }
         public static void Leave(VesselAI prev) { Ctx = prev; }
@@ -1073,6 +1092,35 @@ namespace ColdWatersMP
         {
             if (__state != null) foreach (KeyValuePair<Vessel, DatabaseShipData> kv in __state) if (kv.Key != null) kv.Key.databaseshipdata = kv.Value;
             return __exception;
+        }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>AI helicopters hunt the nearer player in co-op (see Coop.HeloTarget). Decision reads only: dipping-sonar
+    /// hearing and its range check, the waypoint on the target, depth-bomb conditions, the dropped torpedo's run and search
+    /// depth. The event-camera reads (DropTorpedo's first, DropDepthBomb, DropSonobuoy) and the mast check (Update) stay
+    /// the real player's.</summary>
+    [HarmonyPatch]
+    static class Patch_Coop_HeloReads
+    {
+        static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Helicopter), "CheckDippingSonar");
+            yield return AccessTools.Method(typeof(Helicopter), "SetPlayerPositionAsWaypoint");
+            yield return AccessTools.Method(typeof(Helicopter), "CanUseDepthBombs");
+            yield return AccessTools.Method(typeof(Helicopter), "DropTorpedo");
+            yield return AccessTools.Method(typeof(Helicopter), "DropDepthBomb"); // context only: the bomb's fuse (Projectile_DepthCharge.Start) is the target's depth
+        }
+
+        static void Prefix(Helicopter __instance, out Helicopter __state) { __state = Coop.EnterHelo(__instance); }
+        static System.Exception Finalizer(System.Exception __exception, Helicopter __state) { Coop.LeaveHelo(__state); return __exception; }
+
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code, MethodBase original)
+        {
+            bool drop = original.Name == "DropTorpedo", bomb = original.Name == "DropDepthBomb";
+            return Coop.Redirect(code, "Helicopter." + original.Name, (l, i) => !bomb && (!drop || Coop.Ahead(l, i, 8, c => c.opcode == System.Reflection.Emit.OpCodes.Stfld && c.operand is FieldInfo && (((FieldInfo)c.operand).Name == "cruiseYValue" || ((FieldInfo)c.operand).Name == "searchYValue"))));
         }
     }
 }

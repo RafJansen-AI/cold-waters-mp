@@ -26,6 +26,13 @@ namespace ColdWatersMP
             if (v == null || !Duel.IsHostile(v)) return;
             _ownFiring = true; _aiLauncher = v.vesselListIndex;
         }
+        /// <summary>Co-op host: an AI helicopter's depth bomb (launcher -2: no vessel of the enemy list).</summary>
+        public static void BeginAiHeloFire()
+        {
+            _ownFiring = false; _lastStarted = null; _aiLauncher = -1;
+            if (!Duel.InDuel || !CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost) return;
+            _ownFiring = true; _aiLauncher = -2;
+        }
         static int _aiLauncher = -1;
 
         public static void BeginOwnFire(Component weapon)
@@ -98,7 +105,7 @@ namespace ColdWatersMP
                     w.Write(launcher);
                 }, true);
                 Tag(dc, serial, true, targetId);
-                if (launcher >= 0) { if (!shell) Duel.Log("~Rounds: AI mortar round sent (enemy " + launcher + ")"); return; }
+                if (launcher != -1) { if (!shell) Duel.Log("~Rounds: AI " + (launcher == -2 ? "helicopter depth bomb" : "mortar round (enemy " + launcher + ")") + " sent"); return; }
                 OwnFired++;
                 if (!shell) { OwnMortars++; Duel.Log("~Rounds: mortar round " + OwnMortars + " sent (fuse " + fuse.ToString("F1") + ")"); }
                 else if (OwnFired - OwnMortars == 1 || (OwnFired - OwnMortars) % 20 == 0) Duel.Log("~Rounds: shell " + (OwnFired - OwnMortars) + " sent");
@@ -396,5 +403,15 @@ namespace ColdWatersMP
             }
             catch (System.Exception) { }
         }
+    }
+}
+
+namespace ColdWatersMP
+{
+    [HarmonyPatch(typeof(Helicopter), "DropDepthBomb")]
+    static class Patch_Coop_HeloBombSend
+    {
+        static void Prefix() { Rounds.BeginAiHeloFire(); }
+        static void Postfix() { Rounds.EndOwnFire(); }
     }
 }
