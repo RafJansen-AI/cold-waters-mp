@@ -1,0 +1,43 @@
+# Co-op against the AI: how to play (development builds only)
+
+Two players on one side against a mission's own enemies. Not in a release yet; this describes the `dev` branch
+(6 Dec 2026). Design and test notes: `COOP.md`.
+
+## Starting
+1. Connect as for a duel (host and client, same version).
+2. Host: multiplayer window (Ctrl+F6), **Battle** tab, **Engagement: Co-op vs AI**. Set the co-op options (below).
+3. Both: start any single mission and pick a vessel. The client's mission is rebuilt from the host's: same map,
+   conditions and enemies.
+4. Both click **All hands man battlestations**. You start about a mile apart, near the mission's start point.
+
+## Host's options (Battle tab)
+| Option | Choices | What it does |
+|---|---|---|
+| Enemies | As the mission / Half as many again / Twice as many | Extra copies of the mission's combat vessels (whales are not copied), at most 12 in all. |
+| AI aggression | As the difficulty / Aggressive (default) / Relentless | +1 / +2 torpedoes per salvo; 1.5x / 2x as many enemy weapons in the water at once. |
+| Wire guidance | on (default) / off | Enemy wire-guided torpedoes (TEST-71 family, UMGT-1) follow their launcher's track of you until they lock on. Most Soviet diesel boats carry straight runners, so this only matters against some nuclear boats. |
+
+## In the mission
+- **Your partner** is always on your map (identified, friendly blue), even when your sonar can't hear them.
+- **Shared contacts:** an enemy your partner's sonar holds also shows on your map, with their solution quality.
+- **Top line (compact overlay):** your partner's class, bearing, range and damage; how many enemies are still afloat.
+- **The enemy hunts both of you.** Each enemy ship goes for whoever it hears better and sticks with that target unless
+  the other becomes much louder. Enemy torpedoes, shells, mortar rounds and missiles reach both players.
+- **Friendly fire is on** for weapons that hit vessels (a stray torpedo can hit your partner).
+- **If your sub sinks**, after 10 seconds your camera follows your partner until the match ends.
+- **Result:** VICTORY when every enemy combat vessel is sunk, DEFEAT when both subs are lost. It shows in the top line
+  and as a message. The game itself does not close the mission: use Esc, Leave Combat.
+
+## Not yet
+- Enemy helicopters and patrol aircraft (missions are loaded without them for now).
+- Campaign.
+- The client's window does not show the host's co-op options.
+
+## Dev keys (cwmp.cfg DevKeys = true; testing only)
+| Key | Effect |
+|---|---|
+| Ctrl+Shift+F1 | Move your sub 5 kyd from the nearest enemy |
+| Ctrl+Shift+F2 | Host: sink the nearest enemy |
+| Ctrl+Shift+F3 | Show every vessel on the map (the game's debug view) |
+| Ctrl+Shift+F11 | Sink your own sub |
+| Ctrl+F4 / Ctrl+Shift+F4 / Ctrl+F1 | One-game test without a second player: a mission vessel becomes a stand-in partner / put it beside you / AI deaf to you |

@@ -40,7 +40,7 @@ namespace ColdWatersMP
 
         public static bool Active
         {
-            get { return Partner != null && !Partner.isSinking && (!Duel.InDuel || CoopMatch.On) && GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 && GameDataManager.playervesselsonlevel[0] != null; }
+            get { return Partner != null && !Partner.isSinking && (!Duel.InDuel || CoopMatch.On) && (!CoopMatch.On || (Duel.InGame.Count > 0 && !Duel.InGame[0].Sunk && !Duel.InGame[0].Left)) && GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 && GameDataManager.playervesselsonlevel[0] != null; }
         }
 
         /// <summary>SonarCheck's "the player" (transpiler).</summary>
@@ -398,8 +398,12 @@ namespace ColdWatersMP
         static float _lastDamage = -1f; static bool _sunkLogged;
         static float _logAt;
         static float _endCheckAt;
+        static bool _wasActive;
         public static void Tick()
         {
+            bool act = Active;
+            if (_wasActive && !act && _units.Count > 0) { Log("partner gone (sunk or left): the AI hunts the player only"); ClearUnits(); }
+            _wasActive = act;
             try { CoopSpectate.Tick(); } catch (System.Exception) { }
             try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
             if (CoopMatch.On && Time.realtimeSinceStartup >= _endCheckAt) { _endCheckAt = Time.realtimeSinceStartup + 3f; try { Duel.CoopCheckEnd(); } catch (System.Exception) { } }
