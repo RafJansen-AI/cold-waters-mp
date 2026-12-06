@@ -472,3 +472,15 @@ attack position, telegraph 3, 60-120 s; at most once per 30 s per ship (new atta
 Test (mission 5 x2, commanders "As the game"): 14 turns in 2 min; the Kirov [7], Kresta I [8] and Sierra had no track
 before, and within 15-30 s every one of the 8 enemies held both subs. Big ships turn slowly (bows came from ~70 to
 50-65 deg off in the first 30 s). Balance: the enemy finds you much better; "turn away" gives the game's old behaviour.
+
+### 6 Dec, 17:30: identification speed and the ID book (Raf's test)
+- **Fast identification.** The game identifies a contact by itself when timeTrackingContact x signalFromContacts beats a
+  random 500-900 (SensorManager.CalculatePlayerTMA, read); tracking time grows every check while the contact counts as
+  detected (SensorManager.FixedUpdate). A contact shared by the partner counts as detected on our side, so our time grew
+  and the roll ran with our own signal even below the detection threshold: our crew identified contacts it couldn't hear,
+  on top of the partner's identification that the data link shares by design. Now (prefix on ContactIdentified) our crew
+  identifies only contacts our own sonar holds; the partner's identification still comes over (shared contacts on).
+  Identification is still faster than single player: two crews, and the nearer one usually wins.
+- **ID book.** The duel code built the book from the puppets' classes; in co-op the puppet is the partner, so the book
+  held the partner's side (25 NATO subs on a Whiskey/Zulu mission). Now built from the enemy's classes (their side's subs,
+  their ships, plus whale pages). Untested in a game yet.

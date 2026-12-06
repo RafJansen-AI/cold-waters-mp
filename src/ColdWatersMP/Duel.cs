@@ -440,7 +440,8 @@ namespace ColdWatersMP
             InDuel = true;
             if (r == 1) Log("Duel: mission rewritten to 1 enemy (" + names + ") + " + SlotsPer + " decoy ghosts, no aircraft; neutral traffic: " + Ambient.Count);
             else Log("Battle: mission rewritten to " + r + " other players (" + names + "), " + SlotsPer + " decoy ghosts each, no aircraft; neutral traffic: " + Ambient.Count);
-            SetIdBook(classes);
+            if (h > 0) CoopIdBook(d, n, h, db, classes);
+            else SetIdBook(classes);
             return true;
         }
 
@@ -1118,6 +1119,33 @@ namespace ColdWatersMP
             if (tm.navyColors[1] == c) return;
             tm.navyColors[1] = c;
             if (!_oppColorLogged) { _oppColorLogged = true; Log("~Opponent colour on the map: " + (c == WpRed ? "WP red" : "NATO blue")); }
+        }
+
+        /// <summary>Co-op: the book is the enemy's, not the partner's (the partner is always shown identified). The duel code
+        /// built it from the puppets' classes, i.e. the partner's NATO side (Raf, 6 Dec: "I could only identify US ships").
+        /// Whales and other biologics stay out of the side test (their prefab would count as NATO) and get their pages after.</summary>
+        static void CoopIdBook(LevelLoadData d, int n, int h, DatabaseShipData[] db, List<int> fallback)
+        {
+            List<int> hc = new List<int>(), bio = new List<int>();
+            for (int i = n; i < n + h && i < d.kmShipClasses.Length; i++)
+            {
+                int id = d.kmShipClasses[i];
+                int idx = (id >= 0 && id < db.Length && db[id] != null && db[id].shipID == id) ? id : System.Array.FindIndex(db, x => x != null && x.shipID == id);
+                if (idx < 0) continue;
+                List<int> to = db[idx].shipType == "BIOLOGIC" ? bio : hc;
+                if (!to.Contains(idx)) to.Add(idx);
+            }
+            if (hc.Count == 0) { Log("~Co-op ID book: no enemy combat class found; partner's side used"); SetIdBook(fallback); return; }
+            SetIdBook(hc);
+            try
+            {
+                PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions;
+                List<int> book = new List<int>(pf.otherVesselList);
+                foreach (int b in bio) if (!book.Contains(b)) book.Add(b);
+                pf.otherVesselList = book.ToArray();
+                Log("Co-op ID book: the enemy's side (" + hc.Count + " enemy class(es)" + (bio.Count > 0 ? ", " + bio.Count + " biologic" : "") + "), " + book.Count + " pages");
+            }
+            catch (System.Exception ex) { Log("~Co-op ID book biologics: " + ex.Message); }
         }
 
         /// <summary>The ID book for the opponents' classes: every sub of their side(s), one page per class.</summary>

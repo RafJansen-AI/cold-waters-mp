@@ -1215,7 +1215,22 @@ namespace ColdWatersMP
         static readonly Dictionary<int, Seen> _partner = new Dictionary<int, Seen>();
         static int _shownLogged;
 
-        public static void Reset() { _partner.Clear(); _shownLogged = 0; }
+        // Identification (read: SensorManager.CalculatePlayerTMA): when timeTrackingContact[i] x signalFromContacts[i] beats a
+        // random 500-900. A contact shared by the partner is "detected" on our side, so our tracking time grew (FixedUpdate)
+        // and the roll ran with our own signal, even when that was below the detection threshold: our crew identified a
+        // contact our sonar could not hear (Raf, 6 Dec: "identifying contacts very quickly"). Our crew now identifies only
+        // what our sonar holds; the partner's identification still comes over the data link (s.Ident below).
+        static bool _applying; static float _thr = 10f; public static int BlockedIds; static int _blockLogged;
+        public static bool AllowIdentify(SensorManager sm, int i)
+        {
+            if (_applying || !Shared || !CoopMatch.On || sm == null || i < Duel.HostileStart || i >= Duel.HostileStart + Duel.HostileCount) return true;
+            if (!PartnerHolds(i) || OwnHolds(sm, i, _thr)) return true;
+            BlockedIds++;
+            if (_blockLogged++ < 10) { Vessel[] ev = GameDataManager.enemyvesselsonlevel; Duel.Log("~Co-op: no identification of [" + i + "] " + (ev != null && i < ev.Length && ev[i] != null ? ev[i].databaseshipdata.shipclass : "?") + " by our crew: only our partner holds it"); }
+            return false;
+        }
+
+        public static void Reset() { _partner.Clear(); _shownLogged = 0; BlockedIds = 0; _blockLogged = 0; }
 
         public static bool PartnerHolds(int i)
         {
@@ -1237,6 +1252,7 @@ namespace ColdWatersMP
             if (!Shared || !CoopMatch.On || sm == null || sm.detectedByPlayer == null || Duel.Session == null) return;
             float threshold = 10f;
             try { threshold = ((Vector2)Traverse.Create(sm).Field("detectionThresholds").GetValue()).x; } catch (System.Exception) { }
+            _thr = threshold;
             int a = Duel.HostileStart, b = Duel.HostileStart + Duel.HostileCount;
             List<int> idx = new List<int>(); List<float> sol = new List<float>(); List<bool> idn = new List<bool>();
             for (int i = a; i < b && i < sm.detectedByPlayer.Length; i++)
@@ -1256,7 +1272,7 @@ namespace ColdWatersMP
                     sm.ContactDetected(i, "SONAR");
                     if (_shownLogged++ < 20) Duel.Log("Co-op: " + ev[i].databaseshipdata.shipclass + " [" + i + "] on our map from our partner's sonar");
                 }
-                if (s.Ident && sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) sm.ContactIdentified(i);
+                if (s.Ident && sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) { _applying = true; try { sm.ContactIdentified(i); } finally { _applying = false; } }
                 if (sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length && sm.solutionQualityOfContacts[i] < s.Sol) sm.solutionQualityOfContacts[i] = s.Sol;
                 if (!OwnHolds(sm, i, threshold)) CoopMap.Tma(sm, i); // our sonar doesn't update it: place it from the partner's solution
             }
@@ -1653,5 +1669,14 @@ namespace ColdWatersMP
             l.Insert(j, call);
             return l;
         }
+    }
+}
+
+namespace ColdWatersMP
+{
+    [HarmonyLib.HarmonyPatch(typeof(SensorManager), "ContactIdentified")]
+    static class Patch_CoopContacts_Identify
+    {
+        static bool Prefix(SensorManager __instance, int i) { try { return CoopContacts.AllowIdentify(__instance, i); } catch (System.Exception) { return true; } }
     }
 }
