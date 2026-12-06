@@ -322,6 +322,7 @@ namespace ColdWatersMP
         /// <returns>false to hold the load until the opponent's sub choice arrives.</returns>
         public static bool BeforeLoadLevel(LevelLoadManager llm)
         {
+            if (!GameDataManager.missionMode) Log("~LoadLevel outside single missions: missionMode " + GameDataManager.missionMode + ", campaignMode " + GameDataManager.campaignMode + ", trainingMode " + GameDataManager.trainingMode + ", session ready " + Active + ", engagement " + Engagement + (CampaignManager.isEncounter ? ", campaign encounter" : ""));
             Decoys.GiveBack(); // in case a held load never ran
             if (LocalInMission)
             {
