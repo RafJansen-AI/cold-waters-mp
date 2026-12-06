@@ -718,6 +718,7 @@ namespace ColdWatersMP
                 string c = _session.Transport.IsConnected ? "MP " + (_session.IsHost ? "host" : "client") + " " + _session.Transport.RttMs.ToString("F0") + " ms" : "MP: " + _session.Status;
                 if (Duel.WaitingForOpponentChoice) c += " | waiting (Ctrl+F8 starts)";
                 string t = TimeSync.StatusLine; if (t.Length > 0) c += " | " + t;
+                string co = CoopMatch.StatusLine(); if (co.Length > 0) c += " | " + co;
                 if (Duel.Result.Length > 0) c += " | " + Duel.Result;
                 GUI.Label(new Rect(10, 4, 900, 22), c);
                 return;

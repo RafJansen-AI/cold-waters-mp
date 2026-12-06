@@ -1271,6 +1271,8 @@ namespace ColdWatersMP
 
         /// <summary>The match is over when at most one side has a sub afloat (sides: the lobby teams when there are two,
         /// else every player for themselves). A later sinking can still turn a defeat into a draw.</summary>
+        /// <summary>A mission enemy that counts for the co-op result: not a whale or other neutral the mission lists.</summary>
+        public static bool IsCombatant(Vessel v) { return v != null && v.databaseshipdata != null && v.databaseshipdata.shipType != "BIOLOGIC" && (v.vesselai == null || !v.vesselai.isNeutral); }
         /// <summary>Co-op result (both games decide alike from what they see): VICTORY when every mission enemy is sinking or
         /// gone, DEFEAT when both players are lost. Checked on sinkings and every few seconds (Coop.Tick).</summary>
         static void CoopEnd()
@@ -1280,7 +1282,7 @@ namespace ColdWatersMP
             foreach (Opponent o in InGame) if (!o.Sunk && o.Puppet != null && _opps.ContainsKey(o.Id)) players = true;
             bool enemies = false;
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
-            if (ev != null) for (int i = HostileStart; i < HostileStart + HostileCount && i < ev.Length; i++) if (ev[i] != null && !ev[i].isSinking) enemies = true;
+            if (ev != null) for (int i = HostileStart; i < HostileStart + HostileCount && i < ev.Length; i++) if (ev[i] != null && !ev[i].isSinking && IsCombatant(ev[i])) enemies = true;
             string what = null;
             if (!enemies) what = "VICTORY: every enemy vessel is sunk" + (_ownSunk ? " (your vessel was lost)" : "");
             else if (!players) what = "DEFEAT: both our vessels are lost";

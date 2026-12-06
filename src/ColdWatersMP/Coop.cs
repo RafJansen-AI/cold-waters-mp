@@ -604,12 +604,16 @@ namespace ColdWatersMP
         {
             _cls = null; _beh = null; _crit = null; _inst = null; _slots = null;
             if (Duel.Engagement != Duel.CoopMode || d == null || d.kmShipClasses == null) return;
-            int n0 = System.Math.Min(d.kmShipClasses.Length, 12), n = n0 + CoopSettings.Extra(n0, 12);
+            int n0 = System.Math.Min(d.kmShipClasses.Length, 12);
             if (n0 == 0) { _cls = null; Duel.Log("Co-op: the mission has no enemies"); return; }
+            // More enemies: copies of the mission's combat vessels (not its whales), in order.
+            List<int> pool = new List<int>();
+            for (int i = 0; i < n0; i++) if (!IsBiologic(d.kmShipClasses[i])) pool.Add(i);
+            int n = n0 + (pool.Count == 0 ? 0 : System.Math.Min(CoopSettings.Extra(pool.Count, 12), 12 - n0));
             _cls = new int[n]; _beh = new string[n]; _crit = new bool[n]; _inst = new int[n]; _slots = new int[n];
             for (int k = 0; k < n; k++)
             {
-                int i = k % n0; // more enemies: copies of the mission's own, in order
+                int i = k < n0 ? k : pool[(k - n0) % pool.Count];
                 _cls[k] = d.kmShipClasses[i];
                 _beh[k] = d.enemyShipBehaviour != null && i < d.enemyShipBehaviour.Length && d.enemyShipBehaviour[i] != null ? d.enemyShipBehaviour[i] : "DEFENSIVE";
                 _crit[k] = d.enemyUnitMissionCritical != null && i < d.enemyUnitMissionCritical.Length && d.enemyUnitMissionCritical[i];
@@ -617,6 +621,13 @@ namespace ColdWatersMP
                 _slots[k] = d.kmSlots != null && i < d.kmSlots.Length ? d.kmSlots[i] : 0;
             }
             Duel.Log("Co-op: the mission's enemies for this match: " + n + (n > n0 ? " (" + n0 + " in the mission, " + CoopSettings.EnemyMoreNames[CoopSettings.EnemyMore] + ")" : "") + ": " + Describe());
+        }
+
+        static bool IsBiologic(int shipId)
+        {
+            try { foreach (DatabaseShipData x in UIFunctions.globaluifunctions.database.databaseshipdata) if (x != null && x.shipID == shipId) return x.shipType == "BIOLOGIC"; }
+            catch (System.Exception) { }
+            return false;
         }
 
         public static string Describe()
@@ -666,6 +677,37 @@ namespace ColdWatersMP
             }
         }
 
+        static string _status = ""; static float _statusAt;
+        /// <summary>Compact overlay in a co-op match: the partner (class, range, bearing, damage) and the enemies afloat.</summary>
+        public static string StatusLine()
+        {
+            if (!On || !Duel.InDuel) return "";
+            if (Time.realtimeSinceStartup < _statusAt) return _status;
+            _statusAt = Time.realtimeSinceStartup + 1f;
+            try
+            {
+                string s = "";
+                Vessel me = GameDataManager.playervesselsonlevel[0];
+                Opponent o = Duel.InGame.Count > 0 ? Duel.InGame[0] : null;
+                if (o != null && o.Puppet != null && me != null)
+                {
+                    Vector3 d = o.Puppet.transform.position - me.transform.position;
+                    float brg = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 360f);
+                    float kyd = new Vector2(d.x, d.z).magnitude * GameDataManager.yardsScale / 1000f;
+                    DamageSystem ds = o.Puppet.damagesystem;
+                    float dmg = ds != null && ds.shipTotalDamagePoints > 0f ? ds.shipCurrentDamagePoints / ds.shipTotalDamagePoints * 100f : 0f;
+                    s = "Partner " + o.Puppet.databaseshipdata.shipclass + (o.Sunk ? " LOST" : " bearing " + brg.ToString("000") + ", " + kyd.ToString("F1") + " kyd, damage " + dmg.ToString("F0") + "%");
+                }
+                int afloat = 0, all = 0;
+                Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+                if (ev != null) for (int i = Duel.HostileStart; i < Duel.HostileStart + Duel.HostileCount && i < ev.Length; i++) if (ev[i] != null && Duel.IsCombatant(ev[i])) { all++; if (!ev[i].isSinking) afloat++; }
+                s += (s.Length > 0 ? " | " : "") + "Enemies afloat " + afloat + "/" + all;
+                _status = s;
+            }
+            catch (System.Exception) { _status = ""; }
+            return _status;
+        }
+
         /// <summary>Host, after the load: the hostiles hunt the other player too.</summary>
         public static void AfterLoad()
         {
@@ -711,6 +753,7 @@ namespace ColdWatersMP
         // ---------- wire guidance ----------
         static float _wireAt;
         static readonly HashSet<Torpedo> _guided = new HashSet<Torpedo>();
+        static readonly HashSet<Torpedo> _seen = new HashSet<Torpedo>();
         public static int WireUpdates;
 
         /// <summary>Host, co-op, every second: an AI torpedo still on its wire and not yet locked on is steered to where its
@@ -723,6 +766,8 @@ namespace ColdWatersMP
             _wireAt = Time.time + 1f;
             foreach (Torpedo t in Object.FindObjectsOfType<Torpedo>())
             {
+                if (t != null && t.vesselFiredFrom != null && Duel.IsHostile(t.vesselFiredFrom) && _seen.Add(t))
+                    Duel.Log("~Co-op AI torpedo from " + t.vesselFiredFrom.databaseshipdata.shipclass + ": wire-guided " + (t.databaseweapondata != null && t.databaseweapondata.wireGuided) + ", on wire " + t.onWire + ", searching " + t.searching + ", locked " + (t.targetTransform != null) + ", launcher holds a track " + (t.vesselFiredFrom.vesselai != null && t.vesselFiredFrom.vesselai.sensordata != null && t.vesselFiredFrom.vesselai.sensordata.playerDetected));
                 if (t == null || !t.onWire || t.searching || t.targetTransform != null || t.destroyMe) continue;
                 Vessel from = t.vesselFiredFrom;
                 if (from == null || from.isSinking || !Duel.IsHostile(from) || from.vesselai == null || from.vesselai.sensordata == null) continue;
@@ -738,7 +783,7 @@ namespace ColdWatersMP
             }
         }
 
-        public static void Reset() { _guided.Clear(); WireUpdates = 0; }
+        public static void Reset() { _guided.Clear(); _seen.Clear(); WireUpdates = 0; }
 
         /// <summary>The mission's enemy list grown by the host's setting (copies of its own entries), at most `cap` in all.</summary>
         public static int Extra(int n, int cap) { int e = EnemyMore == 1 ? (n + 1) / 2 : EnemyMore == 2 ? n : 0; return System.Math.Max(0, System.Math.Min(e, cap - n)); }
