@@ -1504,6 +1504,7 @@ namespace ColdWatersMP
             if (Match.OnMessage(type, r)) return;
             if (TimeSync.OnMessage(type, r)) return;
             if (Ambient.OnMessage(type, r)) return;
+            if (CoopContacts.OnMessage(type, r)) return;
             if (Breakout.OnMessage(type, r)) return;
             if (type == G_HVT) { OnHvtMessage(r); return; }
             if (Session.LastSender == Session.MyId) return; // never our own

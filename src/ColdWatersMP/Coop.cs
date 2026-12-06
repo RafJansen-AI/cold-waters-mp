@@ -162,7 +162,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { CoopSettings.Reset(); CoopMap.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -839,13 +839,13 @@ namespace ColdWatersMP
     static class Patch_SonarCheck_CoopMap
     {
         [HarmonyPriority(Priority.Last - 1)]
-        static void Postfix(SensorManager __instance) { if (Coop.InPass) return; try { CoopMap.AfterSonarCheck(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op map failed: " + ex.Message); } }
+        static void Postfix(SensorManager __instance) { if (Coop.InPass) return; try { CoopMap.AfterSonarCheck(__instance); CoopContacts.AfterSonarCheck(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op map failed: " + ex.Message); } }
     }
 
     [HarmonyPatch(typeof(SensorManager), "CheckIfContactLost")]
     static class Patch_CheckIfContactLost_CoopPartner
     {
-        static bool Prefix(int i) { return i < 0 || i != CoopMap.PartnerIndex(); }
+        static bool Prefix(int i) { return i < 0 || (i != CoopMap.PartnerIndex() && !CoopContacts.PartnerHolds(i)); }
     }
 }
 
@@ -933,5 +933,84 @@ namespace ColdWatersMP
     {
         static void Prefix(Enemy_Guns __instance) { Rounds.BeginAiFire(__instance); }
         static void Postfix() { Rounds.EndOwnFire(); }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op shared contacts ("arcade picture", Raf 28 Nov: shared/separate; shared for co-op). After each sonar
+    /// check every game sends the mission enemies its own sonar holds (enemy index, solution, identified); the indexes are
+    /// the same in both games (same enemy list). An enemy the partner holds shows on our map too, with at least their
+    /// solution, and our sweep does not drop it while their reports are fresh (20 s). Each game runs its own sonar; the
+    /// Sierra numbers are each game's own. Our own hold = our last passive signal above the game's detection threshold
+    /// (SensorManager.signalLastPassiveReading vs detectionThresholds.x), so the partner's contacts are never sent back.</summary>
+    public static class CoopContacts
+    {
+        public const byte G_COOP_SEEN = 40;
+        public static bool Shared = true;
+        class Seen { public float Sol; public bool Ident; public float At; }
+        static readonly Dictionary<int, Seen> _partner = new Dictionary<int, Seen>();
+        static int _shownLogged;
+
+        public static void Reset() { _partner.Clear(); _shownLogged = 0; }
+
+        public static bool PartnerHolds(int i)
+        {
+            Seen s;
+            return Shared && CoopMatch.On && _partner.TryGetValue(i, out s) && Time.time - s.At < 20f;
+        }
+
+        static bool OwnHolds(SensorManager sm, int i, float threshold)
+        {
+            if (!sm.detectedByPlayer[i]) return false;
+            if (!PartnerHolds(i)) return true; // the game's own verdict
+            float[] sig = sm.signalLastPassiveReading;
+            return sig != null && i < sig.Length && sig[i] > threshold;
+        }
+
+        /// <summary>SonarCheck postfix (normal pass): send ours, then show the partner's.</summary>
+        public static void AfterSonarCheck(SensorManager sm)
+        {
+            if (!Shared || !CoopMatch.On || sm == null || sm.detectedByPlayer == null || Duel.Session == null) return;
+            float threshold = 10f;
+            try { threshold = ((Vector2)Traverse.Create(sm).Field("detectionThresholds").GetValue()).x; } catch (System.Exception) { }
+            int a = Duel.HostileStart, b = Duel.HostileStart + Duel.HostileCount;
+            List<int> idx = new List<int>(); List<float> sol = new List<float>(); List<bool> idn = new List<bool>();
+            for (int i = a; i < b && i < sm.detectedByPlayer.Length; i++)
+            {
+                if (!OwnHolds(sm, i, threshold)) continue;
+                idx.Add(i); sol.Add(sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length ? sm.solutionQualityOfContacts[i] : 0f);
+                idn.Add(sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && sm.identifiedByPlayer[i]);
+            }
+            Duel.Session.SendGame(G_COOP_SEEN, w => { w.Write(idx.Count); for (int k = 0; k < idx.Count; k++) { w.Write(idx[k]); w.Write(sol[k]); w.Write(idn[k]); } }, false);
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            foreach (KeyValuePair<int, Seen> kv in _partner)
+            {
+                int i = kv.Key; Seen s = kv.Value;
+                if (Time.time - s.At >= 20f || i >= sm.detectedByPlayer.Length || ev == null || i >= ev.Length || ev[i] == null || ev[i].isSinking) continue;
+                if (!sm.detectedByPlayer[i])
+                {
+                    sm.ContactDetected(i, "SONAR");
+                    if (_shownLogged++ < 20) Duel.Log("Co-op: " + ev[i].databaseshipdata.shipclass + " [" + i + "] on our map from our partner's sonar");
+                }
+                if (s.Ident && sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) sm.ContactIdentified(i);
+                if (sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length && sm.solutionQualityOfContacts[i] < s.Sol) sm.solutionQualityOfContacts[i] = s.Sol;
+            }
+        }
+
+        public static bool OnMessage(byte type, BinaryReader r)
+        {
+            if (type != G_COOP_SEEN) return false;
+            int n = r.ReadInt32();
+            if (n < 0 || n > 32) return true;
+            for (int k = 0; k < n; k++)
+            {
+                int i = r.ReadInt32(); float s = r.ReadSingle(); bool id = r.ReadBoolean();
+                if (Duel.Session.LastSender == Duel.Session.MyId) continue;
+                Seen e; if (!_partner.TryGetValue(i, out e)) { e = new Seen(); _partner[i] = e; }
+                e.Sol = s; e.Ident = id; e.At = Time.time;
+            }
+            return true;
+        }
     }
 }
