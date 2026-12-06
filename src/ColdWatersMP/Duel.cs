@@ -566,7 +566,23 @@ namespace ColdWatersMP
             }
 
             float hh = Rnd(0f, 360f);
-            float range = Rnd(Mathf.Min(RangeMinNm, RangeMaxNm), Mathf.Max(RangeMinNm, RangeMaxNm));
+            if (CoopMatch.On && others == 0)
+            {
+                // co-op: face the enemy (their centre), not a random way (Raf's test 6 Dec: both subs started with their backs to it)
+                Vector3 sum = Vector3.zero; int n = 0;
+                Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+                if (ev != null) foreach (Vessel v in ev) if (IsHostile(v) && IsCombatant(v) && !v.isSinking) { sum += v.transform.position; n++; }
+                if (n > 0)
+                {
+                    Vector3 d = sum / n - hp; d.y = 0f;
+                    if (d.sqrMagnitude > 1f)
+                    {
+                        hh = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + Rnd(-30f, 30f), 360f);
+                        Log("~Co-op placement: facing the enemy, heading " + hh.ToString("F0") + " (" + n + " enemies)");
+                    }
+                }
+            }
+            float range =Rnd(Mathf.Min(RangeMinNm, RangeMaxNm), Mathf.Max(RangeMinNm, RangeMaxNm));
             Vector3[] centre = new Vector3[order.Count];
             float[] bearingOf = new float[order.Count];
             centre[0] = hp;
@@ -601,7 +617,8 @@ namespace ColdWatersMP
             {
                 List<int> members = new List<int>();
                 for (int k = 0; k < pid.Count; k++) if (grp[k] == order[gi]) members.Add(k);
-                Vector3 toEnemy = gi == 0 ? (others > 0 ? centre[1] - centre[0] : Vector3.forward) : centre[0] - centre[gi];
+                // with no other side (co-op) the partner goes abeam of the host's heading
+                Vector3 toEnemy = gi == 0 ? (others > 0 ? centre[1] - centre[0] : Quaternion.Euler(0f, hh, 0f) * Vector3.forward) : centre[0] - centre[gi];
                 toEnemy.y = 0f; if (toEnemy.sqrMagnitude < 0.01f) toEnemy = Vector3.forward;
                 Vector3 side = Vector3.Cross(Vector3.up, toEnemy.normalized);
                 for (int m = 0; m < members.Count; m++)

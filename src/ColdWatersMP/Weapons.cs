@@ -295,7 +295,9 @@ namespace ColdWatersMP
             bool heard = false;
             if (!payload) // dropped by a rocket far from the firer: no launch transient
             {
-                try { heard = LaunchTransient(firer.Puppet, wd); }
+                // an AI weapon's transient comes from its launcher, not from the host's sub (co-op test 6 Dec: the client's
+                // crew called every Krivak torpedo "launch transient from S1 Los Angeles", the host's puppet 2 kyd away)
+                try { heard = LaunchTransient(_aiCopies.Contains(key) ? t.vesselFiredFrom : firer.Puppet, wd); }
                 catch (System.Exception ex) { Duel.Log("Launch transient check failed: " + ex.Message); }
             }
             // A new torpedo's map icon starts visible until the game's next sonar check (about 1 s): an unheard
