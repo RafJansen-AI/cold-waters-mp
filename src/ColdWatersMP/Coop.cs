@@ -874,3 +874,61 @@ namespace ColdWatersMP
         }
     }
 }
+
+namespace ColdWatersMP
+{
+    /// <summary>AI surface weapons in co-op (6 Dec): guns, RBU mortars and missiles aim at the unit's chosen target. Every
+    /// "player" read in these methods is an aiming decision (bearing, range, lead, target depth, the missile's target),
+    /// read in the game's code; they all go to Coop.Target(). The unit's context is set around each method. A round's
+    /// fuse depth is set from "the player's" depth in Projectile_DepthCharge.Start, which runs inside FireRBUMortar.</summary>
+    [HarmonyPatch]
+    static class Patch_Coop_SurfaceWeapons
+    {
+        static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Enemy_RBU), "FireRBUMortar");
+            yield return AccessTools.Method(typeof(Enemy_RBU), "FixedUpdate");
+            yield return AccessTools.Method(typeof(Enemy_Guns), "FixedUpdate");
+            yield return AccessTools.Method(typeof(Enemy_Guns), "GetGunsToFire");
+            yield return AccessTools.Method(typeof(Enemy_Guns), "GunCycle");
+            yield return AccessTools.Method(typeof(Enemy_Guns), "FireGun");
+            yield return AccessTools.Method(typeof(Enemy_Missile), "FireMissile");
+            yield return AccessTools.Method(typeof(Enemy_Missile), "LaunchMissile");
+            yield return AccessTools.Method(typeof(Enemy_Missile), "FixedUpdate");
+            yield return AccessTools.Method(typeof(Enemy_Missile), "GetSnapShotTargetPosition");
+            yield return AccessTools.Method(typeof(Enemy_Missile), "LauncherCycle");
+        }
+
+        static void Prefix(Component __instance, out VesselAI __state) { __state = Coop.Enter(Coop.AiOf(__instance)); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code, MethodBase original)
+        {
+            // FireMissile's first read only fetches the player's uifunctions: harmless either way.
+            return Coop.Redirect(code, original.DeclaringType.Name + "." + original.Name, (l, i) => true);
+        }
+    }
+
+    [HarmonyPatch(typeof(Projectile_DepthCharge), "Start")]
+    static class Patch_Coop_RoundFuse
+    {
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
+        {
+            return Coop.Redirect(code, "Projectile_DepthCharge.Start", (l, i) => true); // outside an AI unit's code Target() is the player
+        }
+    }
+
+    [HarmonyPatch(typeof(Enemy_RBU), "FireRBUMortar")]
+    static class Patch_Coop_AiRbuSend
+    {
+        static void Prefix(Enemy_RBU __instance) { Rounds.BeginAiFire(__instance); }
+        static void Postfix() { Rounds.EndOwnFire(); }
+    }
+
+    [HarmonyPatch(typeof(Enemy_Guns), "FireGun")]
+    static class Patch_Coop_AiGunSend
+    {
+        static void Prefix(Enemy_Guns __instance) { Rounds.BeginAiFire(__instance); }
+        static void Postfix() { Rounds.EndOwnFire(); }
+    }
+}

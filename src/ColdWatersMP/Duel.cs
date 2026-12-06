@@ -1256,7 +1256,7 @@ namespace ColdWatersMP
         {
             if (o == null || o.Sunk || !InDuel) return;
             o.Sunk = true;
-            if (CoopMatch.On) Say("Our partner's " + o.ClassName + " is sinking");
+            if (CoopMatch.On) Say("Our partner's " + (o.Puppet != null && o.Puppet.databaseshipdata != null ? o.Puppet.databaseshipdata.shipclass : o.ClassName) + " is sinking");
             else if (InGame.Count > 1) Say(o.Label + "'s " + o.ClassName + " is sinking");
             CheckEnd();
         }

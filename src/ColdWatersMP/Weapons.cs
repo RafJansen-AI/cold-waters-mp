@@ -158,7 +158,7 @@ namespace ColdWatersMP
         public static void OnAiFired(Torpedo t, Vessel launcher)
         {
             if (!Active || t == null || !CoopMatch.On || !S.IsHost || _ownIds.ContainsKey(t) || IsPuppetTorpedo(t)) return;
-            if (t.databaseweapondata == null || t.databaseweapondata.isMissile) return; // step 2: torpedoes only
+            if (t.databaseweapondata == null) return; // torpedoes and missiles (AI missiles: the client's air defence can shoot the copy down)
             int id = _nextId++;
             _own[id] = t; _ownIds[t] = id; _aiOwn.Add(id);
             int weaponId = t.databaseweapondata.weaponID;

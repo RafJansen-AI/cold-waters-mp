@@ -16,12 +16,25 @@ namespace ColdWatersMP
         static bool _ownFiring;   // inside FireRBUMortar / FireGun on our own vessel
         public static int OwnFired, OppFired, OwnMortars, OppMortars;
 
+        /// <summary>Co-op host: a round fired by one of our AI ships is sent like our own (step 2 for guns and mortars); the
+        /// client's game decides hits on its sub. Not counted as ours.</summary>
+        public static void BeginAiFire(Component weapon)
+        {
+            _ownFiring = false; _lastStarted = null; _aiLauncher = -1;
+            if (!Duel.InDuel || weapon == null || !CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost) return;
+            Vessel v = weapon.GetComponentInParent<Vessel>();
+            if (v == null || !Duel.IsHostile(v)) return;
+            _ownFiring = true; _aiLauncher = v.vesselListIndex;
+        }
+        static int _aiLauncher = -1;
+
         public static void BeginOwnFire(Component weapon)
         {
             _ownFiring = false; _lastStarted = null;
             if (!Duel.InDuel || weapon == null) return;
             Vessel v = weapon.GetComponentInParent<Vessel>();
             _ownFiring = v == null || v.playercontrolled; // Player_* weapons only exist on the player's vessel
+            _aiLauncher = -1;
         }
 
         static Projectile_DepthCharge _lastStarted;
@@ -61,6 +74,7 @@ namespace ColdWatersMP
                 bool depthEx = dc.isDepthExploded, contactEx = dc.isContactExploded, shell = dc.isNavalShell;
                 Vector3 target = dc.targetPosition;
                 int serial = ++_serial;
+                int launcher = _aiLauncher; _aiLauncher = -1;
                 // Which player we aimed at (and where we saw them): for the shell diagnostics.
                 int targetId = -1; Vector3 seen = Vector3.zero;
                 try
@@ -81,8 +95,10 @@ namespace ColdWatersMP
                     w.Write(target.x); w.Write(target.y); w.Write(target.z);
                     w.Write(targetId); w.Write(seen.x); w.Write(seen.y); w.Write(seen.z);
                     w.Write(serial);
+                    w.Write(launcher);
                 }, true);
                 Tag(dc, serial, true, targetId);
+                if (launcher >= 0) { if (!shell) Duel.Log("~Rounds: AI mortar round sent (enemy " + launcher + ")"); return; }
                 OwnFired++;
                 if (!shell) { OwnMortars++; Duel.Log("~Rounds: mortar round " + OwnMortars + " sent (fuse " + fuse.ToString("F1") + ")"); }
                 else if (OwnFired - OwnMortars == 1 || (OwnFired - OwnMortars) % 20 == 0) Duel.Log("~Rounds: shell " + (OwnFired - OwnMortars) + " sent");
@@ -102,6 +118,7 @@ namespace ColdWatersMP
             int targetId = r.ReadInt32();
             Vector3 seen = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             int serial = r.ReadInt32();
+            int launcher = r.BaseStream.Position + 4 <= r.BaseStream.Length ? r.ReadInt32() : -1; // co-op: the AI ship that fired it
             if (!Duel.InDuel || Duel.Session == null || Duel.Session.LastSender == Duel.Session.MyId) return true;
             if (Duel.InGameById(Duel.Session.LastSender) == null) return true; // not in our mission
             try
@@ -119,10 +136,12 @@ namespace ColdWatersMP
                 // The round starts at the launcher, inside the firer's puppet here. The firer's own ship doesn't stop its
                 // rounds, but the puppet's hull colliders did: copies fell short (~400 yd) while the real ones flew on.
                 Opponent firer = Duel.InGameById(Duel.Session.LastSender);
-                if (firer != null && firer.Puppet != null)
+                Vessel[] evr = GameDataManager.enemyvesselsonlevel;
+                Vessel from = launcher >= 0 && evr != null && launcher < evr.Length ? evr[launcher] : firer != null ? firer.Puppet : null;
+                if (from != null)
                 {
                     Collider[] mine = go.GetComponentsInChildren<Collider>(true);
-                    foreach (Collider pc in firer.Puppet.GetComponentsInChildren<Collider>(true))
+                    foreach (Collider pc in from.GetComponentsInChildren<Collider>(true))
                         foreach (Collider rc in mine)
                             if (pc != null && rc != null) Physics.IgnoreCollision(rc, pc, true);
                 }
