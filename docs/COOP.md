@@ -154,3 +154,25 @@ first.
   the stock single missions should then be easy. Check: how editor missions define the player's start and vessel
   (for extra start positions) and how they are loaded (the host sends the mission file or its name; both players need
   the same file, like the DotMod data check).
+
+## Findings 6 Dec (start of the work; *read* in the game's code)
+
+How the AI senses "the player", per sensor, and where a second target can be hooked in:
+
+| Sensor / step | Where | Hook for a second target |
+|---|---|---|
+| Passive and active sonar (the AI hearing the player) | `SensorManager.SonarCheck()`: one loop over all enemies. Inside it, the player's sonar hearing enemy *i* and enemy *i* hearing the player are computed together; the player's noise is computed once before the loop. | **Hard.** Swapping the player for one enemy is impossible here without also moving the host's own sonar picture. Plan: after `SonarCheck`, for each AI unit, run the "AI hears a target" part again for each client with our own copy of the game's formula (target noise from `GetVesselNoiseLevel`, the same spreading/attenuation/layer/baffle terms, the unit's sensitivity), and write the unit's `SensorData` the same way the game does when a client is heard better than the host. |
+| Radar | `CheckEnemyUnitRADAR(i, radarID, distance, size, sensordata, unitType, targetPosition)`: called per enemy | Easy: the target position and distance are arguments. Call it a second time per client. |
+| MAD | `CheckEnemyUnitMAD(i, distance, sensordata, unitType, targetPosition)`: per enemy | Easy, as radar. |
+| ESM (the player's mast seen by the AI) | `CycleThroughESM` → `CheckESMAtPosition` | Medium; later. |
+| Torpedoes, sonobuoys, dipping sonar | `CheckSingleSonar(listener, contact, ..., sensordata, ...)`: from `VesselAI.CheckTorpedoes`, `CombatAI.GetSonobuoyData`, `Helicopter.CheckDippingSonar` | Sonobuoys/dipping: later, with aircraft. |
+| Attacking | The AI attacks a *position* (`SensorData.lastKnownTargetPosition`, `CombatAI.BeginAttackOnPosition`, `CheckToAttackPlayer(Vessel)`). `VesselAI` caches the player in `playerVessel` (set in `Start`, used in `GetAttackType`, `CommenceAttack`). | If the track points at a client, most of the attack follows by itself. `playerVessel` must be swapped around `CommenceAttack`/`GetAttackType` (range, depth, weapon choice). |
+| Fleet picture | `CombatAI` is one object for the whole AI side: `playerWasDetected`, hunter/killer, `WarnFleet`. | One shared picture is acceptable for a first test: the fleet hunts whoever was heard last. Per-target pictures later if needed. |
+| AI torpedoes homing | `Torpedo.SetTorpedoTargetsList`: player + all non-sinking vessels in the enemy list (puppets are there). | Already works in the host's game; the hit on a client puppet must go to the client (step 4). |
+
+**Change to the suggested order.** Prototype B (stand-in decoy) proves little: Raf's MOSS observation already shows the AI
+follows whatever it hears. The real risk is whether the AI will detect, close and shoot at a vessel that is not the
+player. Test that in **one game, no network**: a dev key in a stock single mission parks a second sub (AI off, its noise
+as a normal sub) a few miles from the player, and the hooks above (sonar copy, radar/MAD second call, `playerVessel`
+swap) let the AI hunt it. Success: the AI detects it, closes, fires, and its torpedoes home on it while the player
+stays quiet. Then continue with step 2 (host-run hostiles on the client).
