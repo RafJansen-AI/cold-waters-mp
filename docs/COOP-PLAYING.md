@@ -28,10 +28,16 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 - **Result:** VICTORY when every enemy combat vessel is sunk, DEFEAT when both subs are lost. It shows in the top line
   and as a message. The game itself does not close the mission: use Esc, Leave Combat.
 
+## Also in
+- **Enemy helicopters** take part: the host runs them, you see them on the map, they go for the nearer of the two subs
+  (kept for a minute), and their torpedoes and depth bombs reach both players.
+- The client's window shows the host's co-op options (Host's match tab).
+- Leave Combat works with your partner close by; the after-action report lists only the enemy.
+
 ## Not yet
-- Enemy helicopters and patrol aircraft (missions are loaded without them for now).
-- Campaign.
-- The client's window does not show the host's co-op options.
+- Enemy patrol aircraft (missions are loaded without them).
+- Campaign beyond the prototype below.
+- Three or four players in one co-op match.
 
 ## Dev keys (cwmp.cfg DevKeys = true; testing only)
 | Key | Effect |
