@@ -120,6 +120,9 @@ namespace ColdWatersMP
             public float Duct, Layer; public string CombatLocation = ""; public Vector2 MissionPosition;
         }
 
+        /// <summary>Set by Duel before HostPrepare when the host's load is a co-op campaign encounter.</summary>
+        public static bool CampaignMapPending;
+
         static Snapshot Take(LevelLoadData d)
         {
             Snapshot s = new Snapshot();
@@ -131,6 +134,21 @@ namespace ColdWatersMP
             s.PresetEnv = d.usePresetEnvironment; s.TimeOfDay = d.timeofday; s.TimeString = d.timeOfDayString ?? "";
             s.Environment = d.environment; s.SeaState = d.seaState; s.Duct = d.ductStrength; s.Layer = d.layerStrength;
             s.CombatLocation = d.combatLocation ?? ""; s.MissionPosition = d.missionPosition;
+            if (CampaignMapPending)
+            {
+                // Co-op campaign: LoadLevel takes the map from CampaignManager (GetCombatMapCoords, floored; elevationMapDataPath), not
+                // from LevelLoadData, so the snapshot gets them here. The campaign's navigation map is a texture: none is sent.
+                CampaignMapPending = false;
+                try
+                {
+                    CampaignManager cm = UIFunctions.globaluifunctions.campaignmanager;
+                    Vector2 c = cm.GetCombatMapCoords(); c.x = Mathf.Floor(c.x); c.y = Mathf.Floor(c.y);
+                    s.UseTerrain = true; s.MapPosition = c; s.MapElevation = cm.elevationMapDataPath ?? ""; s.MapNavigation = "";
+                    s.MissionName = "campaign encounter";
+                    Duel.Log("Co-op campaign: map sent from the campaign: " + c.x + "," + c.y + ", elevation " + s.MapElevation);
+                }
+                catch (System.Exception ex) { Duel.Log("~Co-op campaign map: " + ex.Message); }
+            }
             return s;
         }
 
