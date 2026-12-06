@@ -770,6 +770,7 @@ namespace ColdWatersMP
         static float _wireAt;
         static readonly HashSet<Torpedo> _guided = new HashSet<Torpedo>();
         static readonly HashSet<Torpedo> _seen = new HashSet<Torpedo>();
+        static readonly Dictionary<Torpedo, float> _born = new Dictionary<Torpedo, float>();
         public static int WireUpdates;
 
         /// <summary>Host, co-op, every second: an AI torpedo still on its wire and not yet locked on is steered to where its
@@ -784,7 +785,11 @@ namespace ColdWatersMP
             {
                 if (t != null && t.vesselFiredFrom != null && Duel.IsHostile(t.vesselFiredFrom) && _seen.Add(t))
                     Duel.Log("~Co-op AI torpedo from " + t.vesselFiredFrom.databaseshipdata.shipclass + ": wire-guided " + (t.databaseweapondata != null && t.databaseweapondata.wireGuided) + ", on wire " + t.onWire + ", searching " + t.searching + ", locked " + (t.targetTransform != null) + ", launcher holds a track " + (t.vesselFiredFrom.vesselai != null && t.vesselFiredFrom.vesselai.sensordata != null && t.vesselFiredFrom.vesselai.sensordata.playerDetected));
-                if (t == null || !t.onWire || t.searching || t.targetTransform != null || t.destroyMe) continue;
+                // The AI launches wire-guided weapons without a wire (onWire false, seen 6 Dec: Krivak UGMT-1); we model a crew that
+                // keeps it: a wire-guided weapon, launcher afloat, at most 10 min after launch.
+                if (t == null || t.databaseweapondata == null || !t.databaseweapondata.wireGuided || t.searching || t.targetTransform != null || t.destroyMe) continue;
+                float born; if (!_born.TryGetValue(t, out born)) { born = Time.time; _born[t] = born; }
+                if (Time.time - born > 600f) continue;
                 Vessel from = t.vesselFiredFrom;
                 if (from == null || from.isSinking || !Duel.IsHostile(from) || from.vesselai == null || from.vesselai.sensordata == null) continue;
                 SensorData sd = from.vesselai.sensordata;
@@ -799,7 +804,7 @@ namespace ColdWatersMP
             }
         }
 
-        public static void Reset() { _guided.Clear(); _seen.Clear(); WireUpdates = 0; }
+        public static void Reset() { _guided.Clear(); _seen.Clear(); _born.Clear(); WireUpdates = 0; }
 
         /// <summary>The mission's enemy list grown by the host's setting (copies of its own entries), at most `cap` in all.</summary>
         public static int Extra(int n, int cap) { int e = EnemyMore == 1 ? (n + 1) / 2 : EnemyMore == 2 ? n : 0; return System.Math.Max(0, System.Math.Min(e, cap - n)); }
@@ -857,7 +862,8 @@ namespace ColdWatersMP
 {
     /// <summary>Co-op spectating (Raf 28 Nov: a lost player follows the partner until the match ends). The game's camera
     /// orbits ManualCameraZoom.target (static). Once our own vessel has been sinking for 10 s, the camera goes to the
-    /// partner's sub; when the game puts it back on our wreck, it goes to the partner again.</summary>
+    /// partner's sub; whatever the game points it at afterwards (the wreck, an event camera), it goes back to the partner:
+    /// after a real torpedo hit the target was not our own transform, and a check for that kept the camera on the wreck (6 Dec).</summary>
     public static class CoopSpectate
     {
         static float _sinkingSince = -1f; static bool _on;
@@ -872,7 +878,6 @@ namespace ColdWatersMP
             if (o == null || o.Puppet == null || o.Sunk) return;
             Transform want = o.Puppet.transform;
             if (ManualCameraZoom.target == want) return;
-            if (ManualCameraZoom.target != null && ManualCameraZoom.target != me.transform && !_on) return; // an event camera (torpedo etc.) is showing
             ManualCameraZoom.target = want;
             if (!_on) { _on = true; Duel.SayPublic("Spectating our partner's " + o.Puppet.databaseshipdata.shipclass); }
         }
