@@ -137,15 +137,18 @@ namespace ColdWatersMP
             if (CampaignMapPending)
             {
                 // Co-op campaign: LoadLevel takes the map from CampaignManager (GetCombatMapCoords, floored; elevationMapDataPath), not
-                // from LevelLoadData, so the snapshot gets them here. The campaign's navigation map is a texture: none is sent.
+                // from LevelLoadData, so the snapshot gets them here.
                 CampaignMapPending = false;
                 try
                 {
                     CampaignManager cm = UIFunctions.globaluifunctions.campaignmanager;
                     Vector2 c = cm.GetCombatMapCoords(); c.x = Mathf.Floor(c.x); c.y = Mathf.Floor(c.y);
-                    s.UseTerrain = true; s.MapPosition = c; s.MapElevation = cm.elevationMapDataPath ?? ""; s.MapNavigation = "";
+                    s.UseTerrain = true; s.MapPosition = c; s.MapElevation = cm.elevationMapDataPath ?? "";
+                    // The navigation map is loaded from campaign_data.txt's MapNavigationData, named like the elevation map
+                    // (campaign/images/maps/norwegian_sea_bathymetry -> ..._navmap); without one the client's SetupTerrain threw.
+                    s.MapNavigation = s.MapElevation.Replace("_bathymetry", "_navmap");
                     s.MissionName = "campaign encounter";
-                    Duel.Log("Co-op campaign: map sent from the campaign: " + c.x + "," + c.y + ", elevation " + s.MapElevation);
+                    Duel.Log("Co-op campaign: map sent from the campaign: " + c.x + "," + c.y + ", elevation " + s.MapElevation + ", navigation " + s.MapNavigation);
                 }
                 catch (System.Exception ex) { Duel.Log("~Co-op campaign map: " + ex.Message); }
             }
@@ -157,7 +160,12 @@ namespace ColdWatersMP
             d.useTerrain = s.UseTerrain; d.mapPosition = s.MapPosition;
             d.mapElevationData = s.MapElevation; d.mapNavigationData = s.MapNavigation;
             d.worldObjectsData = s.WorldObjects; d.mapFromCampaign = s.MapFromCampaign;
-            d.date = s.Date; d.month = s.Month; d.season = s.Season; d.hemisphere = s.Hemisphere; d.forceIce = s.ForceIce;
+            // A campaign encounter sends these empty (co-op campaign prototype): keep our own then.
+            if (!string.IsNullOrEmpty(s.Date)) d.date = s.Date;
+            if (!string.IsNullOrEmpty(s.Month)) d.month = s.Month;
+            if (!string.IsNullOrEmpty(s.Season)) d.season = s.Season;
+            if (!string.IsNullOrEmpty(s.Hemisphere)) d.hemisphere = s.Hemisphere;
+            d.forceIce = s.ForceIce;
             d.usePresetEnvironment = s.PresetEnv; d.timeofday = s.TimeOfDay; d.timeOfDayString = s.TimeString;
             d.environment = s.Environment; d.seaState = s.SeaState; d.ductStrength = s.Duct; d.layerStrength = s.Layer;
             d.combatLocation = s.CombatLocation; d.missionPosition = s.MissionPosition;
