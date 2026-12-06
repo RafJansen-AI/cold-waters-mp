@@ -355,7 +355,7 @@ namespace ColdWatersMP
                     float yd = GameDataManager.yardsScale;
                     Vessel me = GameDataManager.playervesselsonlevel[0];
                     Duel.Log("~Hit details: last state from the firer " + (Time.time - inc.Local1).ToString("F2") + " s old, copy moved "
-                        + (inc.LastJump * yd).ToString("F0") + " yd in the last frame (" + (inc.LastFrame * 1000f).ToString("F0") + " ms), "
+                        + (inc.LastJump * yd).ToString("F1") + " yd in the last frame (" + (inc.LastFrame * 1000f).ToString("F0") + " ms), "
                         + (me != null ? (Vector3.Distance(me.transform.position, t.transform.position) * yd).ToString("F0") + " yd from our sub's centre, " : "")
                         + "ping " + S.Transport.RttMs.ToString("F0") + " ms, " + Diagnostics.Fps().ToString("F0") + " fps");
                 }

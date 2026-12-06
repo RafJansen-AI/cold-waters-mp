@@ -22,6 +22,7 @@ namespace ColdWatersMP
         public int Base = -1;            // enemy-list index of their puppet; their ghost slots follow it
         public float LastNoise = 100f, LastSpeedNoise; // their hull noise at our last sonar check (decoys copy it)
         public bool Sunk;
+        public bool Left;                // they left the mission before the match was decided (counts as out)
         internal Duel.SubState S0, S1; internal float S1Local; internal int StateCount; internal bool HaveState;
         internal float PingTimer;
         internal bool BadStateLogged;
@@ -389,7 +390,7 @@ namespace ColdWatersMP
             {
                 Opponent o = InGame[k];
                 o.Base = k * (1 + SlotsPer);
-                o.Sunk = false; o.HaveState = false; o.StateCount = 0; o.HavePlace = false;
+                o.Sunk = false; o.Left = false; o.HaveState = false; o.StateCount = 0; o.HavePlace = false;
                 int cls = o.Class;
                 if (cls < 0 || cls >= db.Length)
                 {
@@ -1278,7 +1279,7 @@ namespace ColdWatersMP
             if (alive.Count == 1 && alive.Contains(mine) && lostHvt >= 0) what = "VICTORY: the enemy's high-value target (" + PrettyClass(lostHvt) + ") is lost";
             else if (alive.Count == 1 && !alive.Contains(mine) && ownHvtLost) what = "DEFEAT: our high-value target was lost";
             else if (alive.Count == 0) what = InGame.Count == 1 ? "DRAW: both vessels lost" : "DRAW: every vessel lost";
-            else if (alive.Contains(mine)) what = InGame.Count == 1 ? (InGame[0].Sunk ? "VICTORY: the opponent's " + InGame[0].ClassName + " is sinking" : "VICTORY: the opponent left the match") :(_ownSunk ? "VICTORY for your side (your vessel was lost)" : "VICTORY: last side afloat");
+            else if (alive.Contains(mine)) what = InGame.Count == 1 ? (InGame[0].Sunk && !InGame[0].Left ? "VICTORY: the opponent's " + InGame[0].ClassName + " is sinking" : "VICTORY: the opponent left the match") :(_ownSunk ? "VICTORY for your side (your vessel was lost)" : "VICTORY: last side afloat");
             else what = InGame.Count == 1 ? "DEFEAT: your vessel is sinking" : "DEFEAT: your side is out";
             if (_resultFinal && Result.StartsWith(what)) return;
             _resultFinal = true;
@@ -1501,14 +1502,16 @@ namespace ColdWatersMP
                 case G_INMISSION:
                     o.InMission = r.ReadBoolean();
                     Log(who + (o.InMission ? " is in the mission" : " left the mission"));
-                    if (!o.InMission && InDuel && InGame.Count > 1 && o.Puppet != null && !o.Sunk)
+                    if (!o.InMission && InDuel && o.Puppet != null && !o.Sunk)
                     {
-                        // They quit a battle that goes on: their sub leaves it (far off the map, out of hearing) and is out.
+                        // They quit a match that goes on (Leave Combat, Abandon Ship): their vessel leaves it (far off the
+                        // map, out of hearing) and is out. In a 1v1 too (6 Dec test: the one who stayed got no result
+                        // line at all). Once the match is decided, a leaver no longer changes the result.
                         Vector3 far = new Vector3(0f, o.Puppet.transform.position.y, -250f * UnitsPerNm);
                         o.Puppet.transform.position = far; o.HaveState = false;
-                        o.Sunk = true;
-                        Say(o.Label + " left the battle");
-                        CheckEnd();
+                        o.Sunk = true; o.Left = true;
+                        if (InGame.Count > 1) Say(o.Label + " left the battle");
+                        if (!_resultFinal) CheckEnd();
                     }
                     if (!o.InMission)
                     {

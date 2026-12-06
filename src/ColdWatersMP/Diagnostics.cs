@@ -62,7 +62,7 @@ namespace ColdWatersMP
                 }
                 // Every install logs these two at start and while loading (Raf's GOG copy too, 5 Dec): say so, or players
                 // reading "corrupted! Remove it" think their game is broken.
-                bool known = key.Contains("is corrupted! Remove it and launch unity again") || key.Contains("Unable to Parse Vector3 from string");
+                bool known = key.Contains("is corrupted! Remove it and launch unity again") || key.Contains("Unable to Parse Vector3 from string") || key.Contains("has a different serialization layout when loading");
                 _log("~Unity " + type.ToString().ToLower() + ": " + key.Replace("\n", " ").Trim() + where + (known ? "  (known and harmless: every install logs this)" : ""));
                 if (known) _errs[key].Known = true;
             }
