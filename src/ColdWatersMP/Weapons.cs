@@ -31,7 +31,16 @@ namespace ColdWatersMP
         // Other players' torpedoes, by Key(firer, their number): torpedo numbers are per firer.
         static readonly Dictionary<int, Incoming> _incoming = new Dictionary<int, Incoming>();
         public static int Key(int firer, int id) { return (firer << 20) | (id & 0xFFFFF); }
-        static string Tag(Opponent firer, int id) { return (Duel.Opps.Count > 1 ? firer.Label + "'s torpedo #" : "Opponent torpedo #") + id; }
+        static string Tag(Opponent firer, int id)
+        {
+            if (_aiCopies.Contains(Key(firer.Id, id))) return "AI torpedo #" + id; // co-op: fired by an AI ship the host runs
+            return (CoopMatch.On ? "Partner's torpedo #" : Duel.Opps.Count > 1 ? firer.Label + "'s torpedo #" : "Opponent torpedo #") + id;
+        }
+        /// <summary>How the log names another player: "Partner" in co-op, their name in a battle, else "Opponent".</summary>
+        static string Who(Opponent o) { return CoopMatch.On ? "Partner" : Duel.Opps.Count > 1 && o != null ? o.Label : "Opponent"; }
+        static readonly HashSet<int> _aiCopies = new HashSet<int>(); // co-op client: copies of AI torpedoes (key)
+        static readonly HashSet<int> _aiOwn = new HashSet<int>();    // co-op host: our numbers for AI torpedoes we send
+        static string OwnTag(int id) { return (_aiOwn.Contains(id) ? "AI torpedo #" : "Our torpedo #") + id; }
         static readonly HashSet<Torpedo> _puppetTorps = new HashSet<Torpedo>();
         static readonly HashSet<int> _onNoisemaker = new HashSet<int>();
         static readonly HashSet<int> _targetLogged = new HashSet<int>();     // own torpedoes whose first lock was logged
@@ -45,7 +54,7 @@ namespace ColdWatersMP
 
         public static void Reset()
         {
-            _own.Clear(); _ownIds.Clear(); _ownExploded.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
+            _aiCopies.Clear(); _aiOwn.Clear(); _own.Clear(); _ownIds.Clear(); _ownExploded.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
             _lastSentDamage = -1f; _lastSentSinking = false;
             OwnFired = 0; OppFired = 0; OwnHits = 0; OppHits = 0;
             OwnSams = 0; OppSams = 0; OwnIntercepts = 0; OppIntercepts = 0; OwnDecoyKills = 0; OppDecoyKills = 0; _decoyedCopies.Clear(); _targetLogged.Clear();
@@ -61,7 +70,7 @@ namespace ColdWatersMP
         public static void OwnTorpedoHitNeutral(int id)
         {
             Torpedo t;
-            Duel.Log("Our torpedo #" + id + " hit a neutral vessel");
+            Duel.Log(OwnTag(id) + " hit a neutral vessel");
             if (_own.TryGetValue(id, out t) && t != null) t.destroyMe = true;
             _own.Remove(id);
         }
@@ -151,7 +160,7 @@ namespace ColdWatersMP
             if (!Active || t == null || !CoopMatch.On || !S.IsHost || _ownIds.ContainsKey(t) || IsPuppetTorpedo(t)) return;
             if (t.databaseweapondata == null || t.databaseweapondata.isMissile) return; // step 2: torpedoes only
             int id = _nextId++;
-            _own[id] = t; _ownIds[t] = id;
+            _own[id] = t; _ownIds[t] = id; _aiOwn.Add(id);
             int weaponId = t.databaseweapondata.weaponID;
             Vector3 pos = t.transform.position; Vector3 eul = t.transform.eulerAngles;
             int from = launcher != null ? launcher.vesselListIndex : -1;
@@ -177,7 +186,7 @@ namespace ColdWatersMP
                 bool decoyed = (nm != null && nm.databasecountermeasuredata != null && !nm.databasecountermeasuredata.isWakeBubble)
                     || (dt != null && dt.databaseweapondata != null && dt.databaseweapondata.weaponType == "DECOY");
                 if (t.targetTransform != null && _targetLogged.Add(id))
-                    Duel.Log("~Our torpedo #" + id + " first locked on " + (target >= 0 ? "player " + target + "'s vessel" : nm != null ? (nm.databasecountermeasuredata != null && nm.databasecountermeasuredata.isTowedDecoy ? "a TOWED DECOY" : "a noisemaker") : dt != null ? "a decoy" : t.targetTransform.name));
+                    Duel.Log("~" + OwnTag(id) + " first locked on " + (target >= 0 ? "player " + target + "'s vessel" : nm != null ? (nm.databasecountermeasuredata != null && nm.databasecountermeasuredata.isTowedDecoy ? "a TOWED DECOY" : "a noisemaker") : dt != null ? "a decoy" : (GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 && GameDataManager.playervesselsonlevel[0] != null && t.targetTransform == GameDataManager.playervesselsonlevel[0].transform) ? "our own vessel" : t.targetTransform.name));
                 if (decoyed != _onNoisemaker.Contains(id))
                 {
                     if (decoyed) _onNoisemaker.Add(id); else _onNoisemaker.Remove(id);
@@ -186,7 +195,7 @@ namespace ColdWatersMP
                     {
                         _decoyLogAt[id] = Time.time;
                         string what = nm != null ? "a noisemaker" : (dt != null && _ownIds.ContainsKey(dt)) ? "OUR OWN decoy" : "the opponent's decoy";
-                        Duel.Log("~Our torpedo #" + id + (decoyed ? " is going for " + what : " left the noisemaker/decoy"));
+                        Duel.Log("~" + OwnTag(id) + (decoyed ? " is going for " + what : " left the noisemaker/decoy"));
                     }
                 }
                 S.SendGame(G_TORP_STATE, w => { w.Write(id); w.Write(time); WriteV3(w, pos); WriteV3(w, eul); w.Write(target); }, false);
@@ -198,7 +207,7 @@ namespace ColdWatersMP
                 int idCopy = id;
                 bool boom; _ownExploded.TryGetValue(id, out boom); _ownExploded.Remove(id);
                 S.SendGame(G_TORP_END, w => { w.Write(idCopy); w.Write(boom); }, true);
-                Duel.Log("Torpedo #" + id + " ended on our side" + (boom ? " (exploded)" : ""));
+                Duel.Log((_aiOwn.Contains(id) ? "AI torpedo #" : "Torpedo #") + id + " ended on our side" + (boom ? " (exploded)" : ""));
             }
             // clean reverse map
             List<Torpedo> dead = new List<Torpedo>();
@@ -219,7 +228,7 @@ namespace ColdWatersMP
             t.databaseweapondata = wd;
             t.vesselFiredFrom = firer.Puppet;
             Vessel[] evl = GameDataManager.enemyvesselsonlevel;
-            if (launcher >= 0 && evl != null && launcher < evl.Length && evl[launcher] != null) { t.vesselFiredFrom = evl[launcher]; Duel.Log("~Co-op: AI torpedo #" + id + " from " + evl[launcher].databaseshipdata.shipclass + " [" + launcher + "], run by the host"); }
+            if (launcher >= 0 && evl != null && launcher < evl.Length && evl[launcher] != null) { t.vesselFiredFrom = evl[launcher]; _aiCopies.Add(key); Duel.Log("~Co-op: AI torpedo #" + id + " from " + evl[launcher].databaseshipdata.shipclass + " [" + launcher + "], run by the host"); }
             t.whichNavy = 1;
             t.onWire = false;
             t.usesParachute = payload; // rocket payloads come down under a parachute
@@ -240,7 +249,7 @@ namespace ColdWatersMP
                 // copy keeps its sound and map icon; the game's sonar treats a DECOY as no threat. Hidden until the
                 // sonar's next check shows it, as an unheard torpedo.
                 inc.ShipDecoy = true;
-                Duel.Log("~" + (Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " launched ship decoy #" + id + " (" + wd.weaponName + "), shown as a decoy");
+                Duel.Log("~" + Who(firer) + " launched ship decoy #" + id + " (" + wd.weaponName + "), shown as a decoy");
                 try { if (t.tacMapTorpedoIcon != null) t.tacMapTorpedoIcon.gameObject.SetActive(false); }
                 catch (System.Exception ex) { Duel.Log("~Torpedo icon hide failed: " + ex.Message); }
                 return;
@@ -248,7 +257,7 @@ namespace ColdWatersMP
             if (decoy)
             {
                 // Never shown as a weapon here: the opponent's decoy becomes a ghost sub.
-                Duel.Log("~" + (Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " launched decoy #" + id + " (" + wd.weaponName + ")");
+                Duel.Log("~" + Who(firer) + " launched decoy #" + id + " (" + wd.weaponName + ")");
                 try { Ghosts.OnDecoySpawned(firer, key, t, wd); } catch (System.Exception ex) { Duel.Log("~Ghost start failed: " + ex.Message); }
                 return;
             }
@@ -256,12 +265,12 @@ namespace ColdWatersMP
             {
                 // Their anti-air missile, going for an aircraft (ours, here): shown, nothing more. Their game decides the
                 // hit (Helos G_HELO_DOWN); the copy ends with theirs.
-                Duel.Log((Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " fired SAM #" + id + " (" + wd.weaponName + ")");
+                Duel.Log(Who(firer) + " fired SAM #" + id + " (" + wd.weaponName + ")");
                 OppSams++;
                 return;
             }
             if (counts) OppFired++; // a helicopter drop (payload with no carrier) counts, a rocket's payload not
-            Duel.Log((Duel.Opps.Count > 1 ? firer.Label : "Opponent") + " fired torpedo #" + id + " (" + wd.weaponName + ")");
+            Duel.Log((_aiCopies.Contains(key) ? "AI " + t.vesselFiredFrom.databaseshipdata.shipclass : Who(firer)) + " fired torpedo #" + id + " (" + wd.weaponName + ")");
             bool heard = false;
             if (!payload) // dropped by a rocket far from the firer: no launch transient
             {
@@ -559,7 +568,7 @@ namespace ColdWatersMP
             Vessel p = o != null ? o.Puppet : null;
             if (p == null) return;
             p.damagesystem.shipCurrentDamagePoints = frac * p.damagesystem.shipTotalDamagePoints;
-            Duel.Log((Duel.Opps.Count > 1 ? o.Label : "Opponent") + " damage " + (frac * 100f).ToString("F0") + "%" + (sinking ? ", SINKING" : ""));
+            Duel.Log(Who(o) + " damage " + (frac * 100f).ToString("F0") + "%" + (sinking ? ", SINKING" : ""));
             if (sinking) Duel.OnOppSinking(o);
             if (sinking && !p.isSinking)
             {
@@ -633,8 +642,8 @@ namespace ColdWatersMP
                     if (firerId == S.MyId)
                     {
                         Torpedo t;
-                        Duel.Log("Our torpedo #" + id + " HIT " + (Duel.Opps.Count > 1 && victim != null ? victim.Label : "the opponent"));
-                        OwnHits++;
+                        Duel.Log(OwnTag(id) + " HIT " + (CoopMatch.On ? "our partner" : Duel.Opps.Count > 1 && victim != null ? victim.Label : "the opponent"));
+                        if (!_aiOwn.Contains(id)) OwnHits++;
                         Ghosts.OnOpponentHit(victim);
                         if (_own.TryGetValue(id, out t) && t != null) t.destroyMe = true; // explode here too
                         _own.Remove(id);
@@ -695,7 +704,7 @@ namespace ColdWatersMP
                     {
                         Torpedo t;
                         if (_own.TryGetValue(id, out t) && t != null && !t.destroyMe) t.destroyMe = true; // what DotMod's decoy does to it
-                        Duel.Log("Our torpedo #" + id + " was destroyed by " + whose + " towed decoy");
+                        Duel.Log(OwnTag(id) + " was destroyed by " + whose + " towed decoy");
                         OppDecoyKills++;
                     }
                     else

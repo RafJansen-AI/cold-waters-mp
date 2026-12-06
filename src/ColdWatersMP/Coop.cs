@@ -106,6 +106,21 @@ namespace ColdWatersMP
             if (Partner != null && !CoopMatch.On) PartnerBeside(); // in a co-op match the partner is the other player's own sub
         }
 
+        /// <summary>Ctrl+Shift+F3 (dev): the game's own "truth is out there" switch, every vessel shown on the map (for tests).</summary>
+        public static void ToggleTruth()
+        {
+            try
+            {
+                SensorManager sm = UIFunctions.globaluifunctions.playerfunctions.sensormanager;
+                Traverse f = Traverse.Create(sm).Field("truthIsOutThere");
+                bool on = !(bool)f.GetValue();
+                f.SetValue(on);
+                Log("show every contact (dev): " + on);
+                Say("Dev: all contacts " + (on ? "shown" : "normal"));
+            }
+            catch (System.Exception ex) { Log("show contacts failed: " + ex.Message); }
+        }
+
         /// <summary>Ctrl+F1 cycles: normal; AI deaf to the player; deaf + partner 25 dB louder.</summary>
         public static void ToggleDeaf()
         {
@@ -353,8 +368,10 @@ namespace ColdWatersMP
         public static int StandInTelegraph = 3;
         static float _lastDamage = -1f; static bool _sunkLogged;
         static float _logAt;
+        static float _endCheckAt;
         public static void Tick()
         {
+            if (CoopMatch.On && Time.realtimeSinceStartup >= _endCheckAt) { _endCheckAt = Time.realtimeSinceStartup + 3f; try { Duel.CoopCheckEnd(); } catch (System.Exception) { } }
             if (GameDataManager.missionMode && Duel.Session != null && CwmpPlugin.DevKeysOn) { try { WatchAttacks(); } catch (System.Exception) { } }
             if (Partner != null && !Duel.InDuel)
             {

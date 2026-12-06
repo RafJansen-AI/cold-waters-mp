@@ -196,7 +196,7 @@ namespace ColdWatersMP
                 if (Input.GetKeyDown(KeyCode.F6)) _showSettings = !_showSettings;
                 if (Input.GetKeyDown(KeyCode.F12)) RequestReconnect(true);
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F7)) Duel.DebugTeleportNearOpponent(_teleportNm.Value);
-                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F3)) RenderProbe.Start(); // dev: watch the render state for 20 s
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F3)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.ToggleTruth(); else RenderProbe.Start(); } // dev: watch the render state for 20 s
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F2)) RenderProbe.NextStep(); // dev: switch render candidates off one at a time
                 if (Input.GetKeyDown(KeyCode.F5)) Ghosts.ToggleMarkCurrent(); // tag the selected contact as DECOY
                 if (Input.GetKeyDown(KeyCode.F8)) { Duel.ReleaseHeldLoad("Ctrl+F8 pressed"); Duel.ReleaseStations("Ctrl+F8 pressed"); }
