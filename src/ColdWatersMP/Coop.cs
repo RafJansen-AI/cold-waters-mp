@@ -139,6 +139,17 @@ namespace ColdWatersMP
             Log("dev sink: " + best.databaseshipdata.shipclass + " [" + best.vesselListIndex + "] sunk");
         }
 
+        /// <summary>Ctrl+Shift+F11 (dev, co-op): sink our own vessel (tests spectating and the defeat result).</summary>
+        public static void DevSinkSelf()
+        {
+            if (!CoopMatch.On) { Log("dev self-sink: co-op only"); return; }
+            Vessel me = GameDataManager.playervesselsonlevel[0];
+            Compartment c = me != null ? me.GetComponentInChildren<Compartment>() : null;
+            if (c == null || me.isSinking) return;
+            c.SinkShip(me, true);
+            Log("dev self-sink: our vessel sunk");
+        }
+
         /// <summary>Ctrl+F1 cycles: normal; AI deaf to the player; deaf + partner 25 dB louder.</summary>
         public static void ToggleDeaf()
         {
@@ -151,7 +162,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { CoopSettings.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { CoopSettings.Reset(); CoopMap.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -389,6 +400,7 @@ namespace ColdWatersMP
         static float _endCheckAt;
         public static void Tick()
         {
+            try { CoopSpectate.Tick(); } catch (System.Exception) { }
             try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
             if (CoopMatch.On && Time.realtimeSinceStartup >= _endCheckAt) { _endCheckAt = Time.realtimeSinceStartup + 3f; try { Duel.CoopCheckEnd(); } catch (System.Exception) { } }
             if (GameDataManager.missionMode && Duel.Session != null && CwmpPlugin.DevKeysOn) { try { WatchAttacks(); } catch (System.Exception) { } }
@@ -793,5 +805,72 @@ namespace ColdWatersMP
     static class Patch_Coop_InitCombatAI
     {
         static void Postfix(CombatAI __instance) { try { CoopSettings.AfterInitCombatAI(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op AI settings failed: " + ex.Message); } }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op interface: the partner is always on your map, identified, with a full solution (both games know where
+    /// the other player is; a team-mate you only hear by sonar was confusing in the network tests, 6 Dec). Their contact
+    /// is never "lost" by your sonar sweep.</summary>
+    public static class CoopMap
+    {
+        static bool _logged;
+        public static int PartnerIndex()
+        {
+            if (!CoopMatch.On || Duel.InGame.Count == 0 || Duel.InGame[0].Puppet == null || Duel.InGame[0].Sunk) return -1;
+            return Duel.InGame[0].Puppet.vesselListIndex;
+        }
+
+        public static void AfterSonarCheck(SensorManager sm)
+        {
+            int i = PartnerIndex();
+            if (i < 0 || sm == null || sm.detectedByPlayer == null || i >= sm.detectedByPlayer.Length) return;
+            if (!sm.detectedByPlayer[i]) sm.ContactDetected(i, "SONAR");
+            if (sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) sm.ContactIdentified(i);
+            if (sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length) sm.solutionQualityOfContacts[i] = 100f;
+            if (!_logged) { _logged = true; Duel.Log("Co-op: partner shown on our map (contact " + i + ")"); }
+        }
+
+        public static void Reset() { _logged = false; }
+    }
+
+    [HarmonyPatch(typeof(SensorManager), "SonarCheck")]
+    static class Patch_SonarCheck_CoopMap
+    {
+        [HarmonyPriority(Priority.Last - 1)]
+        static void Postfix(SensorManager __instance) { if (Coop.InPass) return; try { CoopMap.AfterSonarCheck(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op map failed: " + ex.Message); } }
+    }
+
+    [HarmonyPatch(typeof(SensorManager), "CheckIfContactLost")]
+    static class Patch_CheckIfContactLost_CoopPartner
+    {
+        static bool Prefix(int i) { return i < 0 || i != CoopMap.PartnerIndex(); }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op spectating (Raf 28 Nov: a lost player follows the partner until the match ends). The game's camera
+    /// orbits ManualCameraZoom.target (static). Once our own vessel has been sinking for 10 s, the camera goes to the
+    /// partner's sub; when the game puts it back on our wreck, it goes to the partner again.</summary>
+    public static class CoopSpectate
+    {
+        static float _sinkingSince = -1f; static bool _on;
+        public static void Tick()
+        {
+            if (!CoopMatch.On) { _sinkingSince = -1f; _on = false; return; }
+            Vessel me = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+            if (me == null || !me.isSinking) { _sinkingSince = -1f; return; }
+            if (_sinkingSince < 0f) _sinkingSince = Time.time;
+            if (Time.time - _sinkingSince < 10f) return;
+            Opponent o = Duel.InGame.Count > 0 ? Duel.InGame[0] : null;
+            if (o == null || o.Puppet == null || o.Sunk) return;
+            Transform want = o.Puppet.transform;
+            if (ManualCameraZoom.target == want) return;
+            if (ManualCameraZoom.target != null && ManualCameraZoom.target != me.transform && !_on) return; // an event camera (torpedo etc.) is showing
+            ManualCameraZoom.target = want;
+            if (!_on) { _on = true; Duel.SayPublic("Spectating our partner's " + o.Puppet.databaseshipdata.shipclass); }
+        }
     }
 }

@@ -211,7 +211,7 @@ namespace ColdWatersMP
                 }
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F4)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.PartnerBeside(); else Coop.CycleStandIn(); } // dev: co-op test, a mission vessel becomes the partner
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F1)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.MoveNear(); else Coop.ToggleDeaf(); } // dev: co-op test, AI ignores the player
-                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F11)) _session.SendChat("ping from " + _playerName.Value + " at " + Time.realtimeSinceStartup.ToString("F1") + "s");
+                if (_devKeys.Value && Input.GetKeyDown(KeyCode.F11)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.DevSinkSelf(); else _session.SendChat("ping from " + _playerName.Value + " at " + Time.realtimeSinceStartup.ToString("F1") + "s"); }
             }
             try { _session.Update(); }
             catch (System.Exception ex) { Log("Session error: " + ex); }
