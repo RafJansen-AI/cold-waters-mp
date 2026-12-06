@@ -35,7 +35,7 @@ namespace ColdWatersMP
         ConfigEntry<bool> _pauseBoth, _allowTC;
         ConfigEntry<bool> _reducedVis, _secondChance, _threeHits;
         ConfigEntry<int> _breakoutDist;
-        ConfigEntry<int> _coopEnemies, _coopAggression; ConfigEntry<bool> _coopWire;
+        ConfigEntry<int> _coopEnemies, _coopAggression; ConfigEntry<bool> _coopWire, _coopShared;
         ConfigEntry<bool> _holidayHat;
         ConfigEntry<int> _traffic, _engagement, _ambushFormation;
         GUIStyle _letterStyle;
@@ -88,6 +88,7 @@ namespace ColdWatersMP
             _coopEnemies = Config.Bind("Match", "CoopEnemies", 0, "Host, co-op vs AI: 0 = the mission's enemies, 1 = half as many again, 2 = twice as many (at most 12)");
             _coopAggression = Config.Bind("Match", "CoopAggression", 1, "Host, co-op vs AI: 0 = as the difficulty, 1 = aggressive (+1 torpedo per salvo, 50% more weapons in the water), 2 = relentless (+2, twice as many)");
             _coopWire = Config.Bind("Match", "CoopWireGuidance", true, "Host, co-op vs AI: AI torpedoes on the wire are steered to the launcher's current track until their seeker locks on");
+            _coopShared = Config.Bind("Match", "CoopSharedContacts", true, "Host, co-op vs AI: enemies either player's sonar holds show on both maps (false: each crew finds its own)");
             LoadMatchSettings();
             _overlayCfg = Config.Bind("Display", "Overlay", 1, "0 = full (testing), 1 = compact one-liner, 2 = off. Ctrl+F9 cycles.");
             Duel.RangeMinNm = _rangeMin.Value; Duel.RangeMaxNm = _rangeMax.Value;
@@ -258,7 +259,7 @@ namespace ColdWatersMP
             Duel.Engagement = Mathf.Clamp(_engagement.Value, 0, Duel.EngagementNames.Length - 1);
             Duel.AmbushFormation = Mathf.Clamp(_ambushFormation.Value, 0, 1);
             Breakout.DistanceChoice = Mathf.Clamp(_breakoutDist.Value, 0, Breakout.Choices - 1);
-            CoopSettings.EnemyMore = Mathf.Clamp(_coopEnemies.Value, 0, 2); CoopSettings.Aggression = Mathf.Clamp(_coopAggression.Value, 0, 2); CoopSettings.WireGuide = _coopWire.Value;
+            CoopSettings.EnemyMore = Mathf.Clamp(_coopEnemies.Value, 0, 2); CoopSettings.Aggression = Mathf.Clamp(_coopAggression.Value, 0, 2); CoopSettings.WireGuide = _coopWire.Value; CoopContacts.Shared = _coopShared.Value;
         }
 
         void SaveMatchSettings()
@@ -269,7 +270,7 @@ namespace ColdWatersMP
             _pauseBoth.Value = Match.HostPauseBoth; _allowTC.Value = Match.HostAllowTC; _reducedVis.Value = Match.HostReducedVisibility; _secondChance.Value = Match.HostSecondChance; _threeHits.Value = Match.HostThreeHits;
             _traffic.Value = (int)Ambient.HostLevel;
             _engagement.Value = Duel.Engagement; _ambushFormation.Value = Duel.AmbushFormation; _breakoutDist.Value = Breakout.DistanceChoice;
-            _coopEnemies.Value = CoopSettings.EnemyMore; _coopAggression.Value = CoopSettings.Aggression; _coopWire.Value = CoopSettings.WireGuide;
+            _coopEnemies.Value = CoopSettings.EnemyMore; _coopAggression.Value = CoopSettings.Aggression; _coopWire.Value = CoopSettings.WireGuide; _coopShared.Value = CoopContacts.Shared;
         }
 
         /// <summary>One "&lt; value &gt;" row; returns the new index.</summary>
@@ -497,6 +498,11 @@ namespace ColdWatersMP
             InfoRow("Visibility", Match.ReducedVisibility ? "Reduced Visibility on" : "Reduced Visibility off");
             InfoRow("Ships", Match.SecondChance ? "Second chance (no one-shot)" : "Can be one-shot");
             InfoRow("Subs", Match.ThreeHits ? "3 torpedo hits sink any sub (2 on Elite)" : "Game damage");
+            if (CoopMatch.HostIsCoop)
+            {
+                InfoRow("Engagement", "Co-op vs AI: " + CoopMatch.Count + " enemy vessels (" + CoopSettings.EnemyMoreNames[Mathf.Clamp(CoopMatch.HostEnemyMore, 0, 2)] + ")");
+                InfoRow("AI", CoopSettings.AggressionNames[Mathf.Clamp(CoopMatch.HostAggression, 0, 2)] + (CoopMatch.HostWire ? ", wire guidance" : "") + (CoopMatch.HostShared ? "; shared contacts" : ""));
+            }
             GUILayout.Label("Difficulty: the host's.");
             Note("The host's settings are locked in when the host accepts its vessel and its mission starts loading.");
         }
@@ -545,7 +551,7 @@ namespace ColdWatersMP
             if (Duel.PicksTeam(Duel.Engagement)) // Meeting and Scatter have no formation
                 Duel.AmbushFormation = Stepper(Duel.Engagement == Duel.BreakoutMode ? "Breaking out" : "In formation", Duel.AmbushFormation, 2, Duel.AmbushFormationNames[Duel.AmbushFormation]);
             int escBefore = Breakout.DistanceChoice;
-            int coopBefore = CoopSettings.EnemyMore * 100 + CoopSettings.Aggression * 10 + (CoopSettings.WireGuide ? 1 : 0);
+            int coopBefore = CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0);
             if (Duel.Engagement == Duel.CoopMode)
             {
                 Note("Both players on one side against the mission's own enemies, run by the host's game. Pick any single mission; the client gets the host's.");
@@ -557,6 +563,11 @@ namespace ColdWatersMP
                 if (GUILayout.Button(CoopSettings.WireGuide ? "on" : "off", GUILayout.Width(70))) CoopSettings.WireGuide = !CoopSettings.WireGuide;
                 GUILayout.EndHorizontal();
                 Note("On: enemy torpedoes on the wire follow their launcher's track of you until they lock on. Off: they run to where you were at launch, as in single player.");
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Shared contacts", GUILayout.Width(110));
+                if (GUILayout.Button(CoopContacts.Shared ? "on" : "off", GUILayout.Width(70))) CoopContacts.Shared = !CoopContacts.Shared;
+                GUILayout.EndHorizontal();
+                Note("On: an enemy either player's sonar holds is on both maps. Off: each crew finds its own (your partner is always shown).");
             }
             if (Duel.Engagement == Duel.BreakoutMode)
             {
@@ -606,7 +617,7 @@ namespace ColdWatersMP
                : Duel.Engagement == Duel.BreakoutMode ? "How far ahead of the breaking-out team the interceptors start, towards the zone (kept short of it); random inside this band."
                                                        : "The start range is random inside this band and not shown to anyone.");
             LockNote();
-            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation || escBefore != Breakout.DistanceChoice || coopBefore != CoopSettings.EnemyMore * 100 + CoopSettings.Aggression * 10 + (CoopSettings.WireGuide ? 1 : 0);
+            return engBefore != Duel.Engagement * 10 + Duel.AmbushFormation || escBefore != Breakout.DistanceChoice || coopBefore != CoopSettings.EnemyMore * 1000 + CoopSettings.Aggression * 100 + (CoopSettings.WireGuide ? 10 : 0) + (CoopContacts.Shared ? 1 : 0);
         }
 
         // ---------- a slider with two knobs (IMGUI in Unity 5.4 has none) ----------

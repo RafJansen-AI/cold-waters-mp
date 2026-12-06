@@ -612,6 +612,8 @@ namespace ColdWatersMP
     public static class CoopMatch
     {
         public static bool On;                       // the current mission is a co-op match (both games)
+        public static int HostEnemyMore, HostAggression; public static bool HostWire, HostShared; // the host's co-op settings (client window)
+        public static bool HostIsCoop { get { return Count > 0; } }
         static int[] _cls; static string[] _beh; static bool[] _crit; static int[] _inst, _slots;
         public static int Count { get { return _cls == null ? 0 : _cls.Length; } }
 
@@ -668,6 +670,7 @@ namespace ColdWatersMP
         {
             w.Write(Count);
             for (int i = 0; i < Count; i++) { w.Write(_cls[i]); w.Write(_beh[i]); w.Write(_crit[i]); w.Write(_inst[i]); w.Write(_slots[i]); }
+            w.Write((byte)CoopSettings.EnemyMore); w.Write((byte)CoopSettings.Aggression); w.Write(CoopSettings.WireGuide); w.Write(CoopContacts.Shared);
         }
 
         public static void Read(BinaryReader r, bool keep)
@@ -677,6 +680,7 @@ namespace ColdWatersMP
             if (n < 0 || n > 12) throw new IOException("bad co-op list");
             int[] cls = new int[n]; string[] beh = new string[n]; bool[] crit = new bool[n]; int[] inst = new int[n], slots = new int[n];
             for (int i = 0; i < n; i++) { cls[i] = r.ReadInt32(); beh[i] = r.ReadString(); crit[i] = r.ReadBoolean(); inst[i] = r.ReadInt32(); slots[i] = r.ReadInt32(); }
+            if (r.BaseStream.Position + 4 <= r.BaseStream.Length) { HostEnemyMore = r.ReadByte(); HostAggression = r.ReadByte(); HostWire = r.ReadBoolean(); HostShared = r.ReadBoolean(); }
             if (!keep) return;
             if (n == 0) { _cls = null; return; }
             _cls = cls; _beh = beh; _crit = crit; _inst = inst; _slots = slots;
@@ -728,6 +732,7 @@ namespace ColdWatersMP
         public static void AfterLoad()
         {
             if (!On) return;
+            if (Duel.Session != null && !Duel.Session.IsHost) CoopContacts.Shared = HostShared; // the host decides
             Coop.Reset();
             if (Duel.Session != null && Duel.Session.IsHost && Duel.InGame.Count > 0 && Duel.InGame[0].Puppet != null)
             {
