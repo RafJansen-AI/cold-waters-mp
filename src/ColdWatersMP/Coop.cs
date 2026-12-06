@@ -904,8 +904,11 @@ namespace ColdWatersMP
 
         static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code, MethodBase original)
         {
-            // FireMissile's first read only fetches the player's uifunctions: harmless either way.
-            return Coop.Redirect(code, original.DeclaringType.Name + "." + original.Name, (l, i) => true);
+            // FireMissile's first read only fetches the player's uifunctions: harmless either way. FireRBUMortar's only read decides
+            // whether the real player's event camera shows the launch: feedback, so it stays the player (the context prefix
+            // is still needed there: the round's fuse is set in Projectile_DepthCharge.Start, called inside it).
+            bool rbu = original.Name == "FireRBUMortar";
+            return Coop.Redirect(code, original.DeclaringType.Name + "." + original.Name, (l, i) => !rbu);
         }
     }
 
