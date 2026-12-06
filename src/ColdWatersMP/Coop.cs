@@ -873,8 +873,14 @@ namespace ColdWatersMP
             if (!sm.detectedByPlayer[i]) sm.ContactDetected(i, "SONAR");
             if (sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) sm.ContactIdentified(i);
             if (sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length) sm.solutionQualityOfContacts[i] = 100f;
+            // The icon only moves when the game's own TMA runs for it, i.e. when our sonar updates the contact: run it ourselves
+            // (the icon stayed where the partner was first heard; seen 6 Dec after a teleport).
+            Tma(sm, i);
             if (!_logged) { _logged = true; Duel.Log("Co-op: partner shown on our map (contact " + i + ")"); }
         }
+
+        static readonly MethodInfo TmaM = AccessTools.Method(typeof(SensorManager), "CalculatePlayerTMA");
+        public static void Tma(SensorManager sm, int i) { try { if (TmaM != null) TmaM.Invoke(sm, new object[] { i, true }); } catch (System.Exception) { } }
 
         public static void Reset() { _logged = false; }
     }
@@ -1039,6 +1045,7 @@ namespace ColdWatersMP
                 }
                 if (s.Ident && sm.identifiedByPlayer != null && i < sm.identifiedByPlayer.Length && !sm.identifiedByPlayer[i]) sm.ContactIdentified(i);
                 if (sm.solutionQualityOfContacts != null && i < sm.solutionQualityOfContacts.Length && sm.solutionQualityOfContacts[i] < s.Sol) sm.solutionQualityOfContacts[i] = s.Sol;
+                if (!OwnHolds(sm, i, threshold)) CoopMap.Tma(sm, i); // our sonar doesn't update it: place it from the partner's solution
             }
         }
 
