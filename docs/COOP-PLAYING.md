@@ -57,3 +57,9 @@ The host plays a campaign; the partner joins each encounter as a guest.
 4. Fight it out; Leave Combat ends it for the host, whose campaign carries on (after-action report, experience).
 5. For the next encounter the partner starts a single mission again. The partner's sub is fresh each time; only the
    host's campaign is saved.
+
+### Campaign: the guest's sub carries over (dev, 6 Dec)
+The guest's sub keeps its torpedoes, countermeasures and hull damage from one encounter to the next (file
+`BepInEx\cwmp-coop-guest.txt`; delete it for a fresh sub). Empty tubes are reloaded from stores between encounters.
+The guest gets a fresh sub when the host has been in port (the host's stores went up), when the guest's last sub was
+lost, when the guest picks another class, or in another campaign. Flooding and broken systems are not kept yet.

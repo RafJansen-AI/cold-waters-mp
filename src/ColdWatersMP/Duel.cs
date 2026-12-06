@@ -344,7 +344,8 @@ namespace ColdWatersMP
             // client joins from any single mission, rebuilt from the host's encounter. Duels stay single-mission only.
             // GameDataManager.campaignMode is false in a campaign encounter (seen 6 Dec); CampaignManager.isEncounter is set.
             bool coopCampaign = Active && !GameDataManager.missionMode && !GameDataManager.trainingMode && CampaignManager.isEncounter && Session.IsHost && Engagement == CoopMode;
-            if (coopCampaign) { Log("Co-op campaign: this campaign encounter is played in co-op (prototype)"); Match.CampaignMapPending = true; }
+            CoopGuest.Reset();
+            if (coopCampaign) { Log("Co-op campaign: this campaign encounter is played in co-op (prototype)"); Match.CampaignMapPending = true; CoopGuest.HostCampaignPending = true; }
             if (!Active || (!GameDataManager.missionMode && !coopCampaign)) return true;
             SyncRoster();
             if (!Session.IsHost && !_releasingLoad) Match.AppliedSeq = -1; // set again by ClientApply below
@@ -1584,6 +1585,7 @@ namespace ColdWatersMP
                     }
                     if (!o.InMission)
                     {
+                        if (InDuel) { try { Weapons.DropFrom(o); } catch (System.Exception ex) { Log("~Leaver's weapons: " + ex.Message); } }
                         o.InOldMission = false;
                         if (!Session.IsHost && o.Id == 0) Match.OnHostLeftMission();
                         TimeSync.Reset();

@@ -361,3 +361,25 @@ Known gaps (next):
 - Tested: client fired a Mk 48 away from the host; on the host's map it showed at once in the own-torpedo colour with
   its track and stayed for 40 s+; the message appeared. A partner torpedo homing on us still gives the game's "torpedo
   in the water" warning (not changed; not tested).
+
+### 6 Dec, 10:20: co-op campaign v1: the guest's sub carries over (logs coop-campaign-9..11)
+- **What:** in a co-op campaign encounter the guest (client) keeps its sub's state in `BepInEx\cwmp-coop-guest.txt`
+  (written every 10 s: class, torpedoes aboard incl. tubes, VLS, tube states, noisemakers, towed decoys, hull damage
+  points). At the next encounter of the same campaign it is restored where the game restores a campaign player's sub
+  (transpiler: `PlayerFunctions.InitialiseWeapons`, at the `GetPlayerCampaignData` branch, read). The host adds a campaign
+  block to the match: its save name + commander, its torpedoes + noisemakers at the start of the encounter, time played.
+- **Fresh sub when:** another campaign; another class; the guest's last sub was lost (sinking is saved); the host loaded
+  an earlier save; the host's stores went up since the last encounter (a port visit: resupplied and repaired).
+- **Between encounters the crew reloads:** a tube saved empty or still draining after a shot (weaponInTube -100; the
+  drain timer is not saved) gets its default weapon from the spare stock. The totals don't change (currentTorpsOnBoard
+  counts the tubes too: "Mk 48 10 (3)" = 13).
+- **Tested (NATO 1984, new campaign each run, two encounters per run):** first encounter "fresh Los Angeles (first
+  encounter)"; client fired; next encounter "your Los Angeles as you left it" with Mk 48 "10 (3)", 25/26 aboard; later
+  "2 tube(s) reloaded between encounters", all four tubes loaded, "8 (4)", 24/26, and the reloaded tube fired.
+- **Not kept (v1):** flooding, broken subsystems, damage decals; the hull damage points are restored but untested with
+  real damage. A restarted campaign with the same save name counts as the same campaign. The guest still starts a
+  single mission for every encounter. Campaign saves untouched in all runs (folder checked).
+- **Bug found and fixed (all modes):** when a player left a match that went on, their torpedo copies in the other games
+  stayed frozen where they were, for good. The host's game then said "weapons nearby" and kept Leave Combat away. Now
+  their copies are removed when they leave ("1 weapon copy from CptRed removed (they left the mission)"), and the host
+  could leave combat.

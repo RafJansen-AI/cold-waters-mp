@@ -217,6 +217,7 @@ namespace ColdWatersMP
             ApplyVisibility(_matchReducedVis);
             Ambient.HostRoll(d);
             CoopMatch.HostCapture(d);
+            CoopGuest.HostFill();
             SendLast();
         }
 

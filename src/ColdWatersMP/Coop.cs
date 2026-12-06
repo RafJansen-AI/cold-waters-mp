@@ -425,6 +425,7 @@ namespace ColdWatersMP
             if (_wasActive && !act && _units.Count > 0) { Log("partner gone (sunk or left): the AI hunts the player only"); ClearUnits(); }
             _wasActive = act;
             try { CoopSpectate.Tick(); } catch (System.Exception) { }
+            try { CoopGuest.Tick(); } catch (System.Exception) { }
             try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
             if (CoopMatch.On && Duel.ResultFinal && !_exitShown)
             {
@@ -701,6 +702,7 @@ namespace ColdWatersMP
             w.Write(Count);
             for (int i = 0; i < Count; i++) { w.Write(_cls[i]); w.Write(_beh[i]); w.Write(_crit[i]); w.Write(_inst[i]); w.Write(_slots[i]); }
             w.Write((byte)CoopSettings.EnemyMore); w.Write((byte)CoopSettings.Aggression); w.Write(CoopSettings.WireGuide); w.Write(CoopContacts.Shared);
+            CoopGuest.Write(w);
         }
 
         public static void Read(BinaryReader r, bool keep)
@@ -711,6 +713,7 @@ namespace ColdWatersMP
             int[] cls = new int[n]; string[] beh = new string[n]; bool[] crit = new bool[n]; int[] inst = new int[n], slots = new int[n];
             for (int i = 0; i < n; i++) { cls[i] = r.ReadInt32(); beh[i] = r.ReadString(); crit[i] = r.ReadBoolean(); inst[i] = r.ReadInt32(); slots[i] = r.ReadInt32(); }
             if (r.BaseStream.Position + 4 <= r.BaseStream.Length) { HostEnemyMore = r.ReadByte(); HostAggression = r.ReadByte(); HostWire = r.ReadBoolean(); HostShared = r.ReadBoolean(); }
+            if (keep) CoopGuest.Read(r);
             if (!keep) return;
             if (n == 0) { _cls = null; return; }
             _cls = cls; _beh = beh; _crit = crit; _inst = inst; _slots = slots;
@@ -1235,6 +1238,194 @@ namespace ColdWatersMP
         {
             if (__state != null) foreach (KeyValuePair<Vessel, DatabaseShipData> kv in __state) if (kv.Key != null) kv.Key.databaseshipdata = kv.Value;
             return __exception;
+        }
+    }
+}
+
+namespace ColdWatersMP
+{
+    using BepInEx;
+
+    /// <summary>Co-op campaign v1 (6 Dec): the guest's sub carries its stores and hull damage from one encounter of the
+    /// host's campaign to the next, kept in BepInEx\cwmp-coop-guest.txt. Fresh sub when: another campaign, another class,
+    /// the guest's sub was lost, the host loaded an earlier save, or the host's stores went up since the last encounter
+    /// (a port visit: resupplied and repaired). Restored where the game restores a campaign player's sub
+    /// (PlayerFunctions.InitialiseWeapons, after the tubes are built, before their pictures are drawn).</summary>
+    public static class CoopGuest
+    {
+        // ---- in the match message (host -> client) ----
+        public static bool HostCampaignPending;   // host: Duel.BeforeLoadLevel, a co-op campaign encounter
+        public static bool Campaign;              // this match is an encounter of the host's campaign
+        public static string Key = "";            // the host's campaign (save file + commander)
+        public static int HostStores;             // the host's torpedoes + noisemakers at the start of this encounter
+        public static float HostSeconds;          // the host's campaign time played
+
+        static int Sum(int[] a) { int s = 0; if (a != null) foreach (int x in a) s += x; return s; }
+
+        public static void HostFill()
+        {
+            Campaign = false;
+            if (!HostCampaignPending) return;
+            HostCampaignPending = false;
+            try
+            {
+                CampaignManager cm = UIFunctions.globaluifunctions.campaignmanager;
+                PlayerCampaignData p = cm.playercampaigndata;
+                Key = (cm.campaignSaveFileName ?? "") + "|" + (cm.commanderName ?? "");
+                HostStores = Sum(p.playerTorpeodesOnBoard) + Sum(p.playerVLSTorpeodesOnBoard) + p.playerNoisemakersOnBoard;
+                HostSeconds = p.secondsCampaignPlayed;
+                Campaign = true;
+                Duel.Log("Co-op campaign: sent to the guest: campaign " + Key + ", our stores " + HostStores + ", time played " + HostSeconds.ToString("F0") + " s");
+            }
+            catch (System.Exception ex) { Duel.Log("~Co-op campaign key failed: " + ex.Message); }
+        }
+
+        public static void Write(BinaryWriter w) { w.Write(Campaign); w.Write(Key ?? ""); w.Write(HostStores); w.Write(HostSeconds); }
+
+        public static void Read(BinaryReader r)
+        {
+            Campaign = false;
+            if (r.BaseStream.Position >= r.BaseStream.Length) return;
+            Campaign = r.ReadBoolean(); Key = r.ReadString(); HostStores = r.ReadInt32(); HostSeconds = r.ReadSingle();
+            if (Campaign) Duel.Log("Co-op campaign: the host's campaign " + Key + ", host stores " + HostStores + ", time played " + HostSeconds.ToString("F0") + " s");
+        }
+
+        // ---- the guest's saved sub ----
+        class State
+        {
+            public string Key = "", Class = ""; public int HostStoresAtStart; public float HostSeconds; public bool Lost;
+            public int[] Torps, Vls, Tubes, InTube; public int Noisemakers, Decoys; public float Damage;
+        }
+
+        static string FilePath { get { return Path.Combine(Paths.BepInExRootPath, "cwmp-coop-guest.txt"); } }
+        static string Ints(int[] a) { if (a == null) return "-"; string[] s = new string[a.Length]; for (int i = 0; i < a.Length; i++) s[i] = a[i].ToString(); return string.Join(",", s); }
+        static int[] ParseInts(string s) { if (s == "-" || s == null) return null; if (s.Length == 0) return new int[0]; string[] p = s.Split(','); int[] a = new int[p.Length]; for (int i = 0; i < p.Length; i++) a[i] = int.Parse(p[i]); return a; }
+        static string F(float f) { return f.ToString("R", System.Globalization.CultureInfo.InvariantCulture); }
+        static float PF(string s) { return float.Parse(s, System.Globalization.CultureInfo.InvariantCulture); }
+
+        static void Save(State s)
+        {
+            string[] l = {
+                "# Cold Waters MP: the co-op guest's sub in the host's campaign (deleting this file gives a fresh sub)",
+                "key=" + s.Key, "class=" + s.Class, "hoststores=" + s.HostStoresAtStart, "hostseconds=" + F(s.HostSeconds), "lost=" + s.Lost,
+                "torpedoes=" + Ints(s.Torps), "vls=" + Ints(s.Vls), "tubes=" + Ints(s.Tubes), "intube=" + Ints(s.InTube),
+                "noisemakers=" + s.Noisemakers, "decoys=" + s.Decoys, "damage=" + F(s.Damage) };
+            File.WriteAllLines(FilePath, l);
+        }
+
+        static State Load()
+        {
+            if (!File.Exists(FilePath)) return null;
+            State s = new State();
+            foreach (string line in File.ReadAllLines(FilePath))
+            {
+                int e = line.IndexOf('='); if (line.StartsWith("#") || e < 0) continue;
+                string k = line.Substring(0, e), v = line.Substring(e + 1);
+                switch (k)
+                {
+                    case "key": s.Key = v; break; case "class": s.Class = v; break;
+                    case "hoststores": s.HostStoresAtStart = int.Parse(v); break; case "hostseconds": s.HostSeconds = PF(v); break;
+                    case "lost": s.Lost = v == "True"; break;
+                    case "torpedoes": s.Torps = ParseInts(v); break; case "vls": s.Vls = ParseInts(v); break;
+                    case "tubes": s.Tubes = ParseInts(v); break; case "intube": s.InTube = ParseInts(v); break;
+                    case "noisemakers": s.Noisemakers = int.Parse(v); break; case "decoys": s.Decoys = int.Parse(v); break;
+                    case "damage": s.Damage = PF(v); break;
+                }
+            }
+            return s;
+        }
+
+        static bool Guest { get { return CoopMatch.On && Campaign && Duel.Session != null && !Duel.Session.IsHost; } }
+        static bool _applied; static float _saveAt; static bool _lostSaved;
+        public static int Restores;
+
+        public static void Reset() { _applied = false; _saveAt = 0f; _lostSaved = false; }
+
+        /// <summary>PlayerFunctions.InitialiseWeapons, where a campaign player's stores are restored.</summary>
+        public static void Apply()
+        {
+            if (!Guest || _applied) return;
+            _applied = true;
+            try
+            {
+                Vessel me = GameDataManager.playervesselsonlevel[0];
+                WeaponSource ws = me.vesselmovement.weaponSource;
+                string cls = me.databaseshipdata.shipPrefabName;
+                State s = Load();
+                string why = s == null ? "first encounter" : s.Key != Key ? "another campaign" : s.Class != cls ? "another sub class (was " + s.Class + ")"
+                    : s.Lost ? "the last sub was lost" : HostSeconds + 1f < s.HostSeconds ? "the host loaded an earlier save"
+                    : HostStores > s.HostStoresAtStart ? "the host has been in port (stores " + s.HostStoresAtStart + " -> " + HostStores + "): resupplied and repaired" : null;
+                if (why != null) { Duel.SayPublic("Co-op campaign: fresh " + me.databaseshipdata.shipclass + " (" + why + ")"); return; }
+                if (!Same(s.Torps, ws.currentTorpsOnBoard) || !Same(s.Tubes, ws.tubeStatus) || !Same(s.InTube, ws.weaponInTube) || (ws.hasVLS && !Same(s.Vls, ws.vlsCurrentTorpsOnBoard)))
+                { Duel.SayPublic("Co-op campaign: fresh sub (saved stores don't fit this boat)"); return; }
+                ws.currentTorpsOnBoard = (int[])s.Torps.Clone();
+                if (ws.hasVLS && s.Vls != null) ws.vlsCurrentTorpsOnBoard = (int[])s.Vls.Clone();
+                int[] def = (int[])ws.weaponInTube.Clone(); // the boat's default load, per tube
+                ws.tubeStatus = (int[])s.Tubes.Clone(); ws.weaponInTube = (int[])s.InTube.Clone();
+                // Between encounters the crew reloads: a tube saved empty or still draining after a shot (-100: the drain timer
+                // isn't saved, so it would never finish; seen 6 Dec) gets its default weapon from the spare stock. The totals
+                // (currentTorpsOnBoard counts the tubes too) don't change. Read: LoadWeapon looks for weaponInTube -10 (empty);
+                // WeaponSource.Update sets weaponInTube = tubeStatus when a reload completes.
+                int reloaded = 0;
+                for (int i = 0; i < ws.weaponInTube.Length; i++)
+                {
+                    if (ws.weaponInTube[i] >= 0) continue;
+                    int d = def[i];
+                    int spare = d >= 0 && d < ws.currentTorpsOnBoard.Length ? ws.currentTorpsOnBoard[d] : 0;
+                    if (d >= 0) foreach (int w in ws.weaponInTube) if (w == d) spare--;
+                    if (spare > 0) { ws.weaponInTube[i] = d; ws.tubeStatus[i] = d; reloaded++; }
+                    else ws.weaponInTube[i] = -10;
+                }
+                if (reloaded > 0) Duel.Log("Co-op campaign: " + reloaded + " tube(s) reloaded between encounters");
+                ws.noisemakersOnBoard = s.Noisemakers; ws.towedDecoysOnBoard = s.Decoys;
+                if (me.damagesystem != null) me.damagesystem.shipCurrentDamagePoints = s.Damage;
+                Restores++;
+                float dmg = me.damagesystem != null && me.damagesystem.shipTotalDamagePoints > 0f ? s.Damage / me.damagesystem.shipTotalDamagePoints * 100f : 0f;
+                Duel.SayPublic("Co-op campaign: your " + me.databaseshipdata.shipclass + " as you left it: " + (Sum(s.Torps) + Sum(s.Vls)) + " weapons aboard (tubes included), " + s.Noisemakers + " noisemakers, hull damage " + dmg.ToString("F0") + "%");
+            }
+            catch (System.Exception ex) { Duel.Log("Co-op campaign restore failed (fresh sub): " + ex.Message); }
+        }
+
+        static bool Same(int[] a, int[] b) { return a == null ? b == null || b.Length == 0 : b != null && a.Length == b.Length; }
+
+        /// <summary>Guest, in a co-op campaign encounter: keep the file current (every 10 s; lost when the sub sinks).</summary>
+        public static void Tick()
+        {
+            if (!Guest || !Duel.InDuel || Time.realtimeSinceStartup < _saveAt || _lostSaved) return;
+            _saveAt = Time.realtimeSinceStartup + 10f;
+            try
+            {
+                Vessel me = GameDataManager.playervesselsonlevel[0];
+                if (me == null || me.vesselmovement == null || me.vesselmovement.weaponSource == null) return;
+                WeaponSource ws = me.vesselmovement.weaponSource;
+                State s = new State { Key = Key, Class = me.databaseshipdata.shipPrefabName, HostStoresAtStart = HostStores, HostSeconds = HostSeconds, Lost = me.isSinking,
+                    Torps = ws.currentTorpsOnBoard, Vls = ws.hasVLS ? ws.vlsCurrentTorpsOnBoard : null, Tubes = ws.tubeStatus, InTube = ws.weaponInTube,
+                    Noisemakers = ws.noisemakersOnBoard, Decoys = ws.towedDecoysOnBoard, Damage = me.damagesystem != null ? me.damagesystem.shipCurrentDamagePoints : 0f };
+                Save(s);
+                if (s.Lost) { _lostSaved = true; Duel.Log("Co-op campaign: our sub is lost; the next encounter starts with a fresh one"); }
+            }
+            catch (System.Exception ex) { Duel.Log("~Co-op campaign save failed: " + ex.Message); _saveAt = Time.realtimeSinceStartup + 60f; }
+        }
+    }
+
+    /// <summary>Calls CoopGuest.Apply where InitialiseWeapons would call CampaignManager.GetPlayerCampaignData (both paths).</summary>
+    [HarmonyPatch(typeof(PlayerFunctions), "InitialiseWeapons")]
+    static class Patch_CoopGuest_Restore
+    {
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
+        {
+            List<CodeInstruction> l = new List<CodeInstruction>(code);
+            int at = -1;
+            for (int i = 0; i < l.Count; i++)
+                if (l[i].operand is MethodInfo && ((MethodInfo)l[i].operand).Name == "GetPlayerCampaignData") { at = i; break; }
+            if (at < 0) { Duel.Log("Co-op campaign: InitialiseWeapons hook not found (guest stores not restored)"); return l; }
+            int j = at + 1;
+            while (j < l.Count && l[j].labels.Count == 0) j++;
+            if (j >= l.Count) { Duel.Log("Co-op campaign: InitialiseWeapons hook target not found"); return l; }
+            CodeInstruction call = new CodeInstruction(System.Reflection.Emit.OpCodes.Call, typeof(CoopGuest).GetMethod("Apply"));
+            call.labels.AddRange(l[j].labels); l[j].labels.Clear();
+            l.Insert(j, call);
+            return l;
         }
     }
 }

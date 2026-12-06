@@ -571,6 +571,18 @@ namespace ColdWatersMP
             }
         }
 
+        /// <summary>A player left a match that goes on: their game no longer drives their weapons, so our copies would stop where
+        /// they are and stay for good (seen 6 Dec, co-op campaign: the host's "weapons nearby" kept Leave Combat away).
+        /// Remove them quietly, as the weapons vanished from that game.</summary>
+        public static void DropFrom(Opponent o)
+        {
+            if (o == null) return;
+            List<int> ids = new List<int>();
+            foreach (KeyValuePair<int, Incoming> kv in _incoming) if (kv.Value.Firer == o) ids.Add(kv.Key);
+            foreach (int id in ids) { try { Kill(id, false); } catch (System.Exception ex) { Duel.Log("~Copy removal failed: " + ex.Message); } }
+            if (ids.Count > 0) Duel.Log(ids.Count + " weapon cop" + (ids.Count == 1 ? "y" : "ies") + " from " + o.Label + " removed (they left the mission)");
+        }
+
         static void SendDamageIfChanged()
         {
             Vessel own = GameDataManager.playervesselsonlevel[0];
