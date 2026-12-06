@@ -329,3 +329,22 @@ Known gaps (next):
 - Still open for campaign co-op: the client has to start a single mission again for every encounter; the client's sub
   is fresh each time (v0 by design); only the host's campaign progresses; the navigation map name is derived, not read
   from campaign_data.txt; untested with surface groups, ports, special missions.
+
+### 6 Dec, mid-morning: helicopters, salvo spread (logs coop-net-23..25)
+- **Helicopters go for the partner** (mission 5 "Beating the Odds", client moved next to the Kirov group, host 10 kyd
+  away): host log "AI helicopter goes for the partner" (x2), both helicopters shown airborne on the client. They did not
+  drop before the client was sunk (by the Sierra's USET-80, a host-run AI torpedo hitting the client: "AI torpedo #1 hit
+  us", damage 133%), so helicopter drops on the client are still unseen.
+- **Spectating after real sinking** confirmed again: the sunk client's camera followed the host's Sturgeon.
+- **Salvo spread (new, Aggressive/Relentless only).** Read in `Enemy_Torpedo.FireTorpedo`: every torpedo of a salvo
+  gets the same waypoint (a lead point from the target's position, heading and speed, 80% of the way); the only variety
+  is the search pattern (straight/snake/left). Now the host fans a launcher's follow-on torpedoes at the same target
+  (within 45 s): 0, +a, -a, +2a, -2a, ... with a = atan(600 yd / range to the lead point), 3-12 deg. Wire-guided
+  torpedoes keep their place in the fan when the wire steers them. Seen once: "Kirov fans shot 2 of its salvo +3.9 deg
+  (599 yd off the lead point at 8799 yd)". A third shot 6 s later was not fanned; the reason is now logged
+  ("shot not fanned (...)").
+- Note on the Kirov: most of its weapons are Metel rockets carrying AT-2 / USET-80 payloads (missile path, not fanned).
+  With Aggressive it put 12 weapons in the water in 75 s and sank the host with an AT-2 payload. Heavy for a 2-sub
+  team; worth watching when picking missions for co-op.
+- Dev key Ctrl+Shift+F1 (move near the nearest enemy) skipped nothing and twice picked a humpback whale; it now skips
+  non-combatants.

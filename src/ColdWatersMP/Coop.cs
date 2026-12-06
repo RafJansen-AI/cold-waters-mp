@@ -94,7 +94,7 @@ namespace ColdWatersMP
             Vessel best = null; float bd = float.MaxValue;
             foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
             {
-                if (v == null || v == Partner || v.isSinking || v.vesselai == null || v.vesselai.isNeutral || (CoopMatch.On && !Duel.IsHostile(v))) continue;
+                if (v == null || v == Partner || v.isSinking || v.vesselai == null || v.vesselai.isNeutral || !Duel.IsCombatant(v) || (CoopMatch.On && !Duel.IsHostile(v))) continue;
                 float d = Vector3.Distance(v.transform.position, me.transform.position);
                 if (d < bd) { bd = d; best = v; }
             }
@@ -831,6 +831,7 @@ namespace ColdWatersMP
                 if (!sd.playerDetected) continue; // nothing better to steer by
                 Vector3 to = sd.lastKnownTargetPosition;
                 if (!NanGuard.Ok(to) || to == Vector3.zero) continue;
+                float ang; if (_spread.TryGetValue(t, out ang)) to = Fan(from.transform.position, to, ang); // keep its place in the fan
                 float moved = Vector3.Distance(t.initialWaypointPosition, to) * GameDataManager.yardsScale;
                 if (moved < 100f) continue;
                 t.initialWaypointPosition = to;
@@ -839,7 +840,46 @@ namespace ColdWatersMP
             }
         }
 
-        public static void Reset() { _guided.Clear(); _seen.Clear(); _born.Clear(); WireUpdates = 0; }
+        public static void Reset() { _guided.Clear(); _seen.Clear(); _born.Clear(); WireUpdates = 0; _spread.Clear(); _lastShot.Clear(); _salvoIdx.Clear(); Spreads = 0; }
+
+        // ---------- salvo spread ----------
+        // The game aims every torpedo of a salvo at the same lead point (Enemy_Torpedo.FireTorpedo, read 6 Dec: one waypoint
+        // from the target's position, heading and speed, 80% of the way; no fan). With Aggressive/Relentless the host fans
+        // a launcher's follow-on shots at the same target (within 45 s): 0, +a, -a, +2a, -2a ... about 600 yd apart at the
+        // waypoint (3-12 deg), so a target that turns away still meets one.
+        static readonly Dictionary<Torpedo, float> _spread = new Dictionary<Torpedo, float>();
+        static readonly Dictionary<Vessel, float> _lastShot = new Dictionary<Vessel, float>();
+        static readonly Dictionary<Vessel, int> _salvoIdx = new Dictionary<Vessel, int>();
+        internal static bool InFire, FireSnap; internal static Torpedo Fired;
+        public static int Spreads;
+
+        internal static Vector3 Fan(Vector3 from, Vector3 to, float deg)
+        {
+            Vector3 d = to - from; float y = to.y; d.y = 0f;
+            Vector3 r = from + Quaternion.Euler(0f, deg, 0f) * d; r.y = y; return r;
+        }
+
+        internal static void AfterFire()
+        {
+            Torpedo t = Fired; Fired = null;
+            if (Aggression == 0 || !CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost) return;
+            if (FireSnap || t == null) { Duel.Log("~Co-op AI spread: shot not fanned (" + (FireSnap ? "snap shot" : "no torpedo caught") + ")"); return; }
+            Vessel from = t.vesselFiredFrom;
+            if (from == null || !Duel.IsHostile(from)) return;
+            float last; int k = 0;
+            if (_lastShot.TryGetValue(from, out last) && Time.time - last < 45f) k = _salvoIdx[from] + 1;
+            _lastShot[from] = Time.time; _salvoIdx[from] = k;
+            if (k == 0) return;
+            Vector3 d = t.initialWaypointPosition - from.transform.position; d.y = 0f;
+            float yd = d.magnitude * GameDataManager.yardsScale;
+            if (yd < 500f || !NanGuard.Ok(t.initialWaypointPosition)) { Duel.Log("~Co-op AI spread: shot " + (k + 1) + " not fanned (lead point " + yd.ToString("F0") + " yd)"); return; }
+            float a = Mathf.Clamp(Mathf.Atan2(600f, yd) * Mathf.Rad2Deg, 3f, 12f);
+            int step = ((k - 1) % 4) / 2 + 1;               // 1,1,2,2,1,1,...
+            float ang = (k % 2 == 1 ? 1f : -1f) * step * a;
+            t.initialWaypointPosition = Fan(from.transform.position, t.initialWaypointPosition, ang);
+            _spread[t] = ang; Spreads++;
+            Duel.Log("Co-op AI: " + from.databaseshipdata.shipclass + " fans shot " + (k + 1) + " of its salvo " + ang.ToString("+0.0;-0.0") + " deg (" + (yd * Mathf.Abs(Mathf.Sin(ang * Mathf.Deg2Rad))).ToString("F0") + " yd off the lead point at " + yd.ToString("F0") + " yd)");
+        }
 
         /// <summary>The mission's enemy list grown by the host's setting (copies of its own entries), at most `cap` in all.</summary>
         public static int Extra(int n, int cap) { int e = EnemyMore == 1 ? (n + 1) / 2 : EnemyMore == 2 ? n : 0; return System.Math.Max(0, System.Math.Min(e, cap - n)); }
@@ -849,6 +889,20 @@ namespace ColdWatersMP
     static class Patch_Coop_InitCombatAI
     {
         static void Postfix(CombatAI __instance) { try { CoopSettings.AfterInitCombatAI(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op AI settings failed: " + ex.Message); } }
+    }
+
+    [HarmonyPatch(typeof(Enemy_Torpedo), "FireTorpedo")]
+    static class Patch_Coop_Spread
+    {
+        static void Prefix(Enemy_Torpedo __instance) { CoopSettings.InFire = true; CoopSettings.Fired = null; CoopSettings.FireSnap = __instance.snapshot; }
+        static void Postfix() { CoopSettings.InFire = false; try { CoopSettings.AfterFire(); } catch (System.Exception ex) { Duel.Log("~Co-op spread failed: " + ex.Message); } }
+        static System.Exception Finalizer(System.Exception __exception) { CoopSettings.InFire = false; return __exception; }
+    }
+
+    [HarmonyPatch(typeof(Torpedo), "InitialiseTorpedo")]
+    static class Patch_Coop_SpreadCatch
+    {
+        static void Postfix(Torpedo __instance) { if (CoopSettings.InFire) CoopSettings.Fired = __instance; }
     }
 }
 

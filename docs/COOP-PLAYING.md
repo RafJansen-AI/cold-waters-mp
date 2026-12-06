@@ -14,7 +14,7 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Option | Choices | What it does |
 |---|---|---|
 | Enemies | As the mission / Half as many again / Twice as many | Extra copies of the mission's combat vessels (whales are not copied), at most 12 in all. |
-| AI aggression | As the difficulty / Aggressive (default) / Relentless | +1 / +2 torpedoes per salvo; 1.5x / 2x as many enemy weapons in the water at once. |
+| AI aggression | As the difficulty / Aggressive (default) / Relentless | +1 / +2 torpedoes per salvo; 1.5x / 2x as many enemy weapons in the water at once; a launcher's follow-on torpedoes are fanned about 600 yd apart around its aim point instead of all running down the same line. |
 | Wire guidance | on (default) / off | Enemy wire-guided torpedoes (TEST-71 family, UMGT-1) follow their launcher's track of you until they lock on. Most Soviet diesel boats carry straight runners, so this only matters against some nuclear boats. |
 
 ## In the mission
