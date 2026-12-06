@@ -574,7 +574,26 @@ namespace ColdWatersMP
                 if (ev != null) foreach (Vessel v in ev) if (IsHostile(v) && IsCombatant(v) && !v.isSinking) { sum += v.transform.position; n++; }
                 if (n > 0)
                 {
-                    Vector3 d = sum / n - hp; d.y = 0f;
+                    Vector3 c = sum / n; c.y = hp.y;
+                    float want = CoopSettings.StartRangeNm[Mathf.Clamp(CoopSettings.StartRange, 0, CoopSettings.StartRangeNm.Length - 1)];
+                    if (want > 0f)
+                    {
+                        // the host's start this far from the enemy's centre, on the mission's own side of it; deep water, so try
+                        // bearings either side of the mission's approach
+                        Vector3 from = hp - c; from.y = 0f; if (from.sqrMagnitude < 1f) from = Vector3.back;
+                        float b0 = Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg, bestDepth = -1f; Vector3 best = hp;
+                        for (int k = 0; k < 13; k++)
+                        {
+                            float b = b0 + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * 15f;
+                            Vector3 p = c + Quaternion.Euler(0f, b, 0f) * Vector3.forward * (want * UnitsPerNm); p.y = hp.y;
+                            float sd = SeabedFeet(p);
+                            if (sd > bestDepth) { bestDepth = sd; best = p; }
+                            if (sd >= 600f) break;
+                        }
+                        Log("~Co-op placement: start " + want.ToString("F0") + " nm from the enemy's centre (was " + (Vector3.Distance(hp, c) / UnitsPerNm).ToString("F1") + " nm), seabed " + bestDepth.ToString("0") + " ft");
+                        hp = best;
+                    }
+                    Vector3 d = c - hp; d.y = 0f;
                     if (d.sqrMagnitude > 1f)
                     {
                         hh = Mathf.Repeat(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + Rnd(-30f, 30f), 360f);
@@ -627,7 +646,13 @@ namespace ColdWatersMP
                     // host (first member of group 0) stays put, its teammates go 1, -1, 2 ... nm sideways;
                     // other groups are centred on their spot
                     float offNm = gi == 0 ? (m == 0 ? 0f : ((m % 2 == 1) ? 1f : -1f) * ((m + 1) / 2)) : m - (members.Count - 1) / 2f;
+                    if (CoopMatch.On && gi == 0 && others == 0) offNm *= CoopSettings.SpacingNm[Mathf.Clamp(CoopSettings.Spacing, 0, CoopSettings.SpacingNm.Length - 1)];
                     Vector3 p = centre[gi] + side * (offNm * UnitsPerNm); p.y = hp.y;
+                    if (CoopMatch.On && gi == 0 && m > 0 && SeabedFeet(p) < 300f)
+                    {
+                        Vector3 q = centre[gi] - side * (offNm * UnitsPerNm); q.y = hp.y; // shallow there: the other side
+                        if (SeabedFeet(q) > SeabedFeet(p)) { p = q; Log("~Co-op placement: partner on the other side (shallow water)"); }
+                    }
                     float h;
                     if (gi == 0) h = m == 0 ? hh : Mathf.Repeat(hh + Rnd(-20f, 20f), 360f);
                     else h = Mathf.Repeat(bearingOf[gi] + 180f + Rnd(-60f, 60f), 360f);

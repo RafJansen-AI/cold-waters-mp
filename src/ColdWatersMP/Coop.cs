@@ -182,7 +182,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { HeloCtx = null; _heloTarget.Clear(); _exitShown = false; _decidedAt = -1f; CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { CoopCommanders.Reset(); HeloCtx = null; _heloTarget.Clear(); _teamLogAt.Clear(); TeamKeeps = 0; _roleSnap = null; _exitShown = false; _decidedAt = -1f; CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -385,6 +385,60 @@ namespace ColdWatersMP
         public static VesselAI Enter(VesselAI ai) { VesselAI prev = Ctx; if (ai != null) Ctx = ai; return prev; }
         public static void Leave(VesselAI prev) { Ctx = prev; }
 
+        // ---------- a hunter-killer team per player ----------
+        // The game runs one team for the whole fleet: when a surface ship begins an attack (CombatAI.BeginAttackOnPosition) it
+        // becomes the KILLER and every other surface ship goes back to DEFENDER, then the nearest DEFENDER with an active sonar
+        // becomes its HUNTER. With two players that meant a unit starting on the partner called off the attack on the player
+        // (and back). Here the reset only applies to units on the same target: a KILLER or HUNTER on the other player keeps its job.
+        class RoleState { public VesselAI Ai; public string Role; public int Action; public Vector3 Pos, Lkp; }
+        static List<RoleState> _roleSnap;
+        static readonly Dictionary<VesselAI, float> _teamLogAt = new Dictionary<VesselAI, float>();
+        public static int TeamKeeps;
+        static readonly MethodInfo AssignNewHunterM = AccessTools.Method(typeof(CombatAI), "AssignNewHunter");
+
+        public static void BeforeTeams(Vessel attacker)
+        {
+            _roleSnap = null;
+            if (!CoopSettings.Teams || !CoopMatch.On || !Active || Duel.Session == null || !Duel.Session.IsHost || attacker == null || attacker.vesselai == null) return;
+            if (!_units.ContainsKey(attacker.vesselai)) return;
+            _roleSnap = new List<RoleState>();
+            foreach (VesselAI ai in _units.Keys)
+            {
+                if (ai == null || ai == attacker.vesselai || ai.parentVessel == null || ai.parentVessel.isSinking || ai.sensordata == null) continue;
+                if (ai.attackRole == "KILLER" || ai.attackRole == "HUNTER")
+                    _roleSnap.Add(new RoleState { Ai = ai, Role = ai.attackRole, Action = ai.takingAction, Pos = ai.actionPosition, Lkp = ai.sensordata.lastKnownTargetPosition });
+            }
+        }
+
+        public static void AfterTeams(CombatAI c, Vessel attacker, Vector3 pos)
+        {
+            List<RoleState> snap = _roleSnap; _roleSnap = null;
+            if (snap == null || snap.Count == 0 || attacker == null || attacker.vesselai == null) return;
+            Unit ua; if (!_units.TryGetValue(attacker.vesselai, out ua)) return;
+            bool hunterTaken = false;
+            foreach (RoleState r in snap)
+            {
+                Unit u; if (r.Ai == null || !_units.TryGetValue(r.Ai, out u)) continue;
+                if (u.OnPartner == ua.OnPartner) continue; // same target: the game's rule, one team per target
+                if (r.Ai.attackRole == r.Role && r.Ai.takingAction == r.Action) continue;
+                if (c != null && c.hunterVessel != null && c.hunterVessel.vesselai == r.Ai) hunterTaken = true;
+                r.Ai.attackRole = r.Role; r.Ai.takingAction = r.Action; r.Ai.actionPosition = r.Pos; r.Ai.sensordata.lastKnownTargetPosition = r.Lkp;
+                TeamKeeps++;
+                float at; if (!_teamLogAt.TryGetValue(r.Ai, out at) || Time.time - at > 60f)
+                {
+                    _teamLogAt[r.Ai] = Time.time;
+                    Duel.Log("Co-op AI: " + Name(r.Ai) + " stays " + r.Role + " on the " + (u.OnPartner ? "partner" : "player") + " while " + Name(attacker.vesselai) + " attacks the " + (ua.OnPartner ? "partner" : "player") + " (a team per player)");
+                }
+            }
+            if (hunterTaken && c != null && AssignNewHunterM != null)
+            {
+                // the game's new hunter was the other team's unit (reset to DEFENDER a moment ago): pick another
+                c.hunterVessel = null;
+                try { AssignNewHunterM.Invoke(c, new object[] { attacker, pos }); } catch (System.Exception ex) { Duel.Log("~Co-op AI: new hunter failed: " + ex.Message); }
+                Duel.Log("Co-op AI: " + Name(attacker.vesselai) + "'s hunter is now " + (c.hunterVessel != null && c.hunterVessel.vesselai != null ? Name(c.hunterVessel.vesselai) : "none"));
+            }
+        }
+
         static void SetCachedTarget(VesselAI ai, Vessel v) { try { if (ai != null && v != null) PV.SetValue(ai, v); } catch (System.Exception) { } }
 
         static void ClearUnits()
@@ -497,6 +551,7 @@ namespace ColdWatersMP
                     + ", signal you " + kv.Value.RawPlayer.ToString("F1") + " partner " + kv.Value.RawPartner.ToString("F1") + ", gear " + Equip(kv.Value.Player) + "/" + Equip(kv.Value.Partner);
             }
             float nz = 0f; try { if (_sm != null) nz = (float)AccessTools.Method(typeof(SensorManager), "GetVesselNoiseLevel").Invoke(_sm, new object[] { Partner }); } catch (System.Exception) { }
+            Log("AI: " + CoopCommanders.Summary() + "; team keeps " + TeamKeeps);
             Log("partner noise " + nz.ToString("F0") + " dB, speed " + (Partner.vesselmovement != null ? (Partner.vesselmovement.shipSpeed.z * 10f).ToString("F1") : "?") + " (shipSpeed.z x10), " + (Partner.damagesystem != null ? "damage " + (Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f).ToString("F0") + "%" : "") + " | " + s);
         }
     }
@@ -575,6 +630,13 @@ namespace ColdWatersMP
     {
         static void Prefix(Vessel attackingVessel, out VesselAI __state) { __state = Coop.Enter(attackingVessel != null ? attackingVessel.vesselai : null); }
         static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "BeginAttackOnPosition")]
+    static class Patch_Coop_Teams
+    {
+        static void Prefix(Vessel attackingVessel) { try { Coop.BeforeTeams(attackingVessel); } catch (System.Exception) { } }
+        static void Postfix(CombatAI __instance, Vessel attackingVessel, Vector3 positionToAttack) { try { Coop.AfterTeams(__instance, attackingVessel, positionToAttack); } catch (System.Exception ex) { Duel.Log("~Co-op teams failed: " + ex.Message); } }
     }
 
     [HarmonyPatch(typeof(CombatAI), "Retreat")]
@@ -829,6 +891,14 @@ namespace ColdWatersMP
         public static bool WireGuide = true;
         public static readonly string[] EnemyMoreNames = { "As the mission", "Half as many again", "Twice as many" };
         public static readonly string[] AggressionNames = { "As the difficulty", "Aggressive", "Relentless" };
+        // Host-only (placement and AI run on the host's game).
+        public static int StartRange;  // 0 as the mission; 1..3: the host starts this far from the enemy's centre
+        public static readonly float[] StartRangeNm = { 0f, 5f, 10f, 20f };
+        public static readonly string[] StartRangeNames = { "As the mission", "Close (5 nm)", "Medium (10 nm)", "Long (20 nm)" };
+        public static int Spacing;     // 0 together (1 nm), 1 apart (4 nm)
+        public static readonly float[] SpacingNm = { 1f, 4f };
+        public static readonly string[] SpacingNames = { "Together (1 nm)", "Apart (4 nm)" };
+        public static bool Teams = true; // a hunter-killer team per player (the game has one for the whole fleet)
 
         /// <summary>CombatAI.InitialiseCombatAI postfix (host, co-op): bigger salvos and more weapons in the water.
         /// The game's own values (read): torpedo salvo 2/3/3/4, weapons in play 6/9/12/.. by difficulty.</summary>
@@ -842,7 +912,7 @@ namespace ColdWatersMP
                 c.missileSalvoSize += Aggression;
                 c.maxWeaponsInPlay = Mathf.RoundToInt(max0 * (1f + 0.5f * Aggression));
             }
-            Duel.Log("Co-op AI: " + AggressionNames[Aggression] + ": torpedo salvo " + salvo0 + " -> " + c.torpedoSalvoSize + ", weapons in play " + max0 + " -> " + c.maxWeaponsInPlay + "; wire guidance " + (WireGuide ? "on" : "off"));
+            Duel.Log("Co-op AI: " + AggressionNames[Aggression] + ": torpedo salvo " + salvo0 + " -> " + c.torpedoSalvoSize + ", weapons in play " + max0 + " -> " + c.maxWeaponsInPlay + "; wire guidance " + (WireGuide ? "on" : "off") + "; enemy teams " + (Teams ? "one per player" : "one") + "; commanders " + CoopCommanders.ModeNames[CoopCommanders.Mode] + "; start " + StartRangeNames[StartRange] + ", " + SpacingNames[Spacing]);
         }
 
         // ---------- wire guidance ----------

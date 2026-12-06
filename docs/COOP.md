@@ -410,3 +410,35 @@ instead of the ship's index), which now works.
   out BOWSONAR"; next encounter "hull damage 40%, out of action: BOWSONAR", at battlestations "damage carried over",
   damage control showed Bow Sonar out and Hull 60%, and the next dev knockout went to TOWED (so Bow Sonar stayed out).
   Flooding: carried the same way, untested (no flooding in the tests). Damage decals: not carried.
+
+### 6 Dec, afternoon: fixes from Raf's test, and enemy teams, start options, commanders
+**Fixes from Raf's first co-op session (LA host, Permit client; log coop-raf-1):**
+- The client's copies of AI torpedoes ran the launch-transient check from the host's puppet: the client's crew called
+  every Krivak/Kresta launch "launch transient from S1 Los Angeles", with the LA's bearing. Now from the launcher.
+- Co-op placement used a random heading (both subs started with their backs to the enemy): now towards the enemy's
+  centre +-30 deg, partner abeam.
+- The AI never heard the partner (8 units, a 137 dB partner 2 kyd behind the player: every track "-"). Cause: each unit's
+  partner snapshot of SensorData also froze the unit's equipment (passive/active sonar, towed array, sonobuoys,
+  waypoints) at its first check. The equipment now follows the live data on every swap. Seen after: "Kirov: signal
+  you 13.6, partner 13.4", then "Kirov now acts on the partner's track" (log coop-hearing-1).
+
+**Enemy teams (read: CombatAI.BeginAttackOnPosition, AssignNewHunter, AssignNewHunterKillers).** The game fights with one
+hunter-killer team: a surface ship that begins an attack becomes the KILLER, every other surface ship goes back to
+DEFENDER (takingAction 2, converging on the attack position), and the nearest DEFENDER with an active sonar becomes its
+HUNTER. Sub attackers don't reset anyone. With two players this meant a ship starting on the partner called off the
+attack on the player and back. Option "Enemy teams: one per player" (default): around BeginAttackOnPosition the host
+snapshots KILLER/HUNTER units and restores those whose target is the other player; if the game's new hunter was one of
+them, another is picked. Log coop-teams-2: "Kirov [7] stays KILLER on the partner while Kanin [11] attacks the player",
+both teams firing at once, no errors.
+
+**Start options (host).** Start range: as the mission / 5 / 10 / 20 nm from the enemy's centre (13 bearings either side
+of the mission's own approach, first with 600 ft of water). Start spacing: 1 or 4 nm (partner moved to the other side
+if the seabed there is under 300 ft). Seen: "start 10 nm from the enemy's centre (was 9.2 nm), seabed 2014 ft", partner
+8.1 kyd abeam.
+
+**Commanders (CoopCommanders.cs).** "Mixed" (default): each hostile combat unit gets bold / steady / cautious at random
+when first seen. Bold reads its contact x1.6 in CheckToAttackPlayer (attacks sooner) and a shot adds 0.6x the game's
+reload time; cautious x0.6 and 1.4x, and SwitchToActiveSonar is refused unless it is the KILLER or HUNTER. Log
+coop-commanders-1: "bold 1, steady 2, cautious 3; reloads faster 1, slower 2; pings held back 8; team keeps 9".
+Untested for feel: whether players notice the difference. Ideas not built: a "wolfpack" sub commander that waits for a
+partner unit before firing, commanders that use noisemakers earlier, and showing the client the host's new options.
