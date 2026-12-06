@@ -391,3 +391,10 @@ stalls over 0.5 s after the load, ping 35-46 ms, 0 resent messages, 0 Unity erro
 the water in 100 s and sank the host 2 min after it was moved 5 kyd from a Kashin. Balance note: Relentless against a
 surface group with Metel rockets is very hard for two subs; "Aggressive" is the better default for surface-group
 missions.
+
+### 6 Dec, 10:30: helicopter test again (log coop-net-28)
+Time compression (both agreed), client moved 5 kyd from a Kresta II, host far off: "AI helicopter goes for the partner"
+again, but the client was sunk 70 s later by a Kirov Metel's AT-2 payload ("AI torpedo #3 (AT-2) from Kirov ... HIT our
+partner"). That is the first rocket-delivered AI torpedo seen hitting the client. Helicopter drops on the client remain
+unseen: near a Kirov group the client doesn't live long enough. They use the same path as rocket payloads (launcher -2
+instead of the ship's index), which now works.
