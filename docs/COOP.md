@@ -252,3 +252,52 @@ client; (3) client's torpedoes on AI ships; (4) mission end and result; (5) heli
   re-write of the game's sub and ship AI: weeks to months, and it would play differently from single player.
 - **E. Both games run the AI in lockstep.** Not workable: the game is not deterministic (Random, physics, frame rate).
 Recommendation: keep A while it holds; C becomes worth a look if 4-player co-op hits limits of one shared fleet picture.
+
+## 6 Dec, morning (Raf away, working on my own): network test results and co-op features
+
+All tested with two copies on one PC (host MP, client MP2, ping ~20 ms), stock single missions "In the Presence of
+Wolves" and "Stalking the Red Bear". Logs in the local `logs\coop-net-*` folders.
+
+| Feature | State |
+|---|---|
+| Co-op vs AI engagement; host's mission enemies in both games; client shows them as copies | **works** (net-1..8) |
+| AI hears both players, chooses a target per unit, attacks both | **works**: e.g. Juliett on the client (87 vs 44), Whiskey on the host (142 vs 93) |
+| Target stickiness (keep target while heard; switch only if the other is twice as strong, 45 s apart) | in, less flip-flopping seen; not measured precisely |
+| AI torpedoes reach the client; the client's game decides hits | **works**: Kilo's USET-80 homed on the client, "hit us", damage 114% sinking, reported to the host |
+| Client's torpedoes on AI ships (host decides) | **works**: client's Mk 48 sank the Tango; client told "hit", Tango sinking in both games |
+| Host's torpedoes on AI ships | normal game (one went for a whale) |
+| Result: VICTORY when every enemy combat vessel is sunk, DEFEAT when both players are lost | VICTORY tested (dev key sinks), on both games; DEFEAT path written, see below |
+| Host sinking: host's game keeps running the AI for the client | seen once: 2.5 min after the host sank, the client was still being hunted and hit |
+| More enemies (half again / double: copies of the mission's combat vessels, max 12) | **works**: 2 -> 4, 3 -> 6, 5 -> 7 (whales not copied) |
+| AI aggression (salvo +1/+2, weapons in water x1.5/x2) | **works** (log: salvo 3 -> 4, weapons 14 -> 21) |
+| AI wire guidance (wired torpedoes follow the launcher's track) | written, **not seen working**: under DotMod the Zulu/Kilo/Sierra/Tango fire USET-80/SET-65, which are not wire-guided. Only TEST-71/71M/71MKE and UMGT-1 are; needs a mission with those boats |
+| Overlay: partner class, bearing, range, damage; enemies afloat | **works** (screenshot logs\coop-screens) |
+| Partner always on the map, identified, never "lost" | **works** on the host's map ("S1 Los Angeles", friendly blue) |
+| Whales in a mission's enemy list | found and fixed: not counted as enemies, not copied |
+| Wording: "AI torpedo", "Partner", "Enemy X is sinking" instead of opponent/neutral | in |
+
+Known gaps (next):
+- **Spectating** after your sub sinks (Raf 28 Nov: follow the partner). Today the sunk player sees their own wreck.
+- The game itself never ends the mission (the partner's puppet counts as an enemy for it): the result shows in the
+  overlay, players leave with Leave Combat.
+- Aircraft, helicopters, surface ships' guns/missiles/RBU: not shared yet (mission helicopters/aircraft are off).
+- The client's window does not show the host's co-op settings yet.
+- Shared contacts (arcade picture): each crew still finds the enemy on its own sonar; only the partner is shared.
+
+### Co-op campaign (exploration, read in the game's code; nothing built)
+- A campaign encounter is a `LevelLoadData` like a single mission (`CampaignManager.PopulateLevelLoadData` fills
+  `kmShipClasses`, behaviours, positions). The co-op path (host's enemy list sent with the match, puppet block +
+  hostiles in both games) could therefore run on an encounter with little change: today `Duel.BeforeLoadLevel` only acts
+  in single missions (`GameDataManager.missionMode`).
+- After combat, `CampaignManager.EndCampaignCombat` deactivates the task force, writes the player's campaign data
+  (`SetPlayerCampaignData`: damage, stores), awards prestige, autosaves, and returns to the strategic map. The host's
+  campaign would carry on as in single player; the partner is a guest.
+- **Proposed v0 ("wingman"):** the host plays the campaign as usual; the guest starts any single mission and waits; when
+  the host enters an encounter, the guest's mission is rebuilt from it (same as single-mission co-op). The guest's sub is
+  fresh each encounter (full stores, no damage), so nothing of the guest's needs saving. Risks: the puppet in the host's
+  enemy list must not count in the campaign's tally (an "enemy escaped" or a kill credited wrongly), and encounters that
+  start in port or with special scripts.
+- **v1:** the guest's sub persists (damage, torpedoes used) in a small side file next to the host's save, keyed by the
+  campaign; the guest gets the host's prestige/awards as a share.
+- **v2 (big):** both players move on the strategic map (two task forces); not worth it before v0/v1 are played.
+- Effort guess: v0 1-2 sessions incl. testing on the strategic map; v1 2-3 more.
