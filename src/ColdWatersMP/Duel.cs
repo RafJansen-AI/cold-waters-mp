@@ -339,7 +339,11 @@ namespace ColdWatersMP
             Dipping.Reset();
             HostileCount = 0; CoopMatch.On = false; // set again below for a co-op match; a single-player mission after one must not keep them
             NanGuard.Reset();
-            if (!Active || !GameDataManager.missionMode) return true;
+            // Co-op campaign prototype (6 Dec): a co-op host's campaign encounter takes the same path as a single mission; the
+            // client joins from any single mission, rebuilt from the host's encounter. Duels stay single-mission only.
+            bool coopCampaign = Active && GameDataManager.campaignMode && Session.IsHost && Engagement == CoopMode;
+            if (coopCampaign) Log("Co-op campaign: this campaign encounter is played in co-op (prototype)");
+            if (!Active || (!GameDataManager.missionMode && !coopCampaign)) return true;
             SyncRoster();
             if (!Session.IsHost && !_releasingLoad) Match.AppliedSeq = -1; // set again by ClientApply below
             if (!_choiceMade) OnSubAccepted(); // fallback: make sure the others learn our sub
