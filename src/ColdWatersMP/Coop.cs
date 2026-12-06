@@ -315,6 +315,19 @@ namespace ColdWatersMP
             }
         }
 
+        /// <summary>Test line: speed, telegraph, and the angle between the unit's bow and its target (0 bow-on, 180 stern-on).</summary>
+        static string Motion(VesselAI ai)
+        {
+            try
+            {
+                Vessel v = ai.parentVessel, t = TargetOf(ai);
+                Vector3 d = t.transform.position - v.transform.position; d.y = 0f;
+                Vector3 f = v.transform.forward; f.y = 0f;
+                return (v.vesselmovement.shipSpeed.z * 10f).ToString("F0") + " kt t" + v.vesselmovement.telegraphValue + ", bow " + Vector3.Angle(f, d).ToString("F0") + " deg off its target";
+            }
+            catch (System.Exception) { return "?"; }
+        }
+
         static string Name(VesselAI ai) { try { Vessel v = ai.parentVessel; return v.databaseshipdata.shipclass + " [" + System.Array.IndexOf(GameDataManager.enemyvesselsonlevel, v) + "]"; } catch (System.Exception) { return "?"; } }
         static string Kyd(Vector3 a, Vector3 b) { return (Vector3.Distance(a, b) * GameDataManager.yardsScale / 1000f).ToString("F1"); }
 
@@ -381,6 +394,15 @@ namespace ColdWatersMP
         }
         public static Helicopter EnterHelo(Helicopter h) { Helicopter prev = HeloCtx; HeloCtx = h; return prev; }
         public static void LeaveHelo(Helicopter prev) { HeloCtx = prev; }
+
+        /// <summary>The vessel this AI unit acts on (the partner or the real player).</summary>
+        public static Vessel TargetOf(VesselAI ai)
+        {
+            Vessel real = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+            Unit u;
+            if (ai == null || !Active || !_units.TryGetValue(ai, out u) || !u.OnPartner) return real;
+            return Partner;
+        }
 
         public static VesselAI Enter(VesselAI ai) { VesselAI prev = Ctx; if (ai != null) Ctx = ai; return prev; }
         public static void Leave(VesselAI prev) { Ctx = prev; }
@@ -520,6 +542,7 @@ namespace ColdWatersMP
             _wasActive = act;
             try { CoopSpectate.Tick(); } catch (System.Exception) { }
             try { CoopGuest.Tick(); } catch (System.Exception) { }
+            try { CoopCommanders.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op commanders tick failed: " + ex.Message); }
             try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
             if (CoopMatch.On && Duel.ResultFinal && !_exitShown)
             {
@@ -548,6 +571,7 @@ namespace ColdWatersMP
                 VesselAI ai = kv.Key; if (ai == null) continue;
                 s += (s.Length > 0 ? "; " : "") + Name(ai) + " " + Kyd(ai.transform.position, Partner.transform.position) + " kyd from partner, " + Kyd(ai.transform.position, GameDataManager.playervesselsonlevel[0].transform.position) + " from you, tracks: you " + (Heard(kv.Value.Player) ? Db(kv.Value.Player).ToString("F0") : "-") + " partner " + (Heard(kv.Value.Partner) ? Db(kv.Value.Partner).ToString("F0") : "-") + ", acts on " + (kv.Value.OnPartner ? "partner" : "you")
                     + (ai.sensordata.playerDetected ? " held " + ai.sensordata.decibelsTotalDetected.ToString("F0") : " none") + ", action " + ai.takingAction + (ai.attackingPlayer ? " attacking" : "") + " " + ai.attackRole
+                    + ", " + Motion(ai)
                     + ", signal you " + kv.Value.RawPlayer.ToString("F1") + " partner " + kv.Value.RawPartner.ToString("F1") + ", gear " + Equip(kv.Value.Player) + "/" + Equip(kv.Value.Partner);
             }
             float nz = 0f; try { if (_sm != null) nz = (float)AccessTools.Method(typeof(SensorManager), "GetVesselNoiseLevel").Invoke(_sm, new object[] { Partner }); } catch (System.Exception) { }

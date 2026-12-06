@@ -211,7 +211,7 @@ namespace ColdWatersMP
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F7)) Duel.DebugTeleportNearOpponent(_teleportNm.Value);
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F3)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.ToggleTruth(); else RenderProbe.Start(); } // dev: watch the render state for 20 s
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F2)) { if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) Coop.DevSinkNearest(); else RenderProbe.NextStep(); } // dev: switch render candidates off one at a time
-                if (Input.GetKeyDown(KeyCode.F5)) Ghosts.ToggleMarkCurrent(); // tag the selected contact as DECOY
+                if (Input.GetKeyDown(KeyCode.F5)) { if (_devKeys.Value && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))) CoopCommanders.DevRecklessNearest(); else Ghosts.ToggleMarkCurrent(); } // tag the selected contact as DECOY (dev, with Shift: nearest enemy reckless)
                 if (Input.GetKeyDown(KeyCode.F8)) { Duel.ReleaseHeldLoad("Ctrl+F8 pressed"); Duel.ReleaseStations("Ctrl+F8 pressed"); }
                 if (_devKeys.Value && Input.GetKeyDown(KeyCode.F10))
                 {
@@ -585,7 +585,7 @@ namespace ColdWatersMP
                 GUILayout.EndHorizontal();
                 Note("The enemy fleet attacks with a hunter-killer team. One per player: a ship hunting one of you no longer calls off the attack on the other. One: the game's own rule.");
                 CoopCommanders.Mode = Stepper("Commanders", CoopCommanders.Mode, 2, CoopCommanders.ModeNames[CoopCommanders.Mode]);
-                Note(CoopCommanders.Mode == 1 ? "Each enemy unit gets a commander at random: bold (attacks on a weak contact, reloads faster), steady, or cautious (waits for a firm contact, reloads slower, keeps its active sonar off unless it leads the attack)." : "Every enemy unit fights as the game makes it.");
+                Note(CoopCommanders.Mode == 1 ? "Each enemy unit gets a commander at random: bold (attacks on a weak contact, reloads faster), steady, or cautious (waits for a firm contact, reloads slower, keeps its active sonar off unless it leads the attack; cautious subs creep until the fight starts). Rarely, a reckless one: charges at full speed and ignores torpedoes." : "Every enemy unit fights as the game makes it.");
             }
             if (Duel.Engagement == Duel.BreakoutMode)
             {

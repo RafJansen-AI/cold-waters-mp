@@ -18,7 +18,7 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Start range | As the mission (default) / Close 5 nm / Medium 10 nm / Long 20 nm | Where you start, measured from the middle of the enemy force (deep water is searched around the mission's own approach). You always start facing the enemy. |
 | Start spacing | Together 1 nm (default) / Apart 4 nm | How far your partner starts from you, abeam. |
 | Enemy teams | one per player (default) / one | The game attacks with one hunter-killer team for the whole fleet: a ship that starts on one of you calls off the attack on the other. One per player: each of you can have a killer and a hunter at the same time. |
-| Commanders | Mixed (default) / As the game | Mixed: each enemy unit gets a commander at random. Bold: starts an attack on a weak contact, reloads 40% faster. Steady: as the game. Cautious: waits for a firm contact, reloads 40% slower, keeps its active sonar off unless it leads the attack. You learn which is which by how they fight. |
+| Commanders | Mixed (default) / As the game | Mixed: each enemy unit gets a commander at random. Bold (32%): starts an attack on a weak contact, reloads 40% faster. Steady (32%): as the game. Cautious (32%): waits for a firm contact, reloads 40% slower, keeps its active sonar off unless it leads the attack; a cautious sub creeps (a fifth of its top speed) until the fight starts. Reckless (4%): attacks on almost any contact, reloads twice as fast, goes to full speed and steers straight at you once it hears you (and keeps coming for 2 min after losing you), ignores incoming torpedoes and never retreats. You learn which is which by how they fight. |
 | Wire guidance | on (default) / off | Enemy wire-guided torpedoes (TEST-71 family, UMGT-1) follow their launcher's track of you until they lock on. Most Soviet diesel boats carry straight runners, so this only matters against some nuclear boats. |
 
 ## In the mission
@@ -51,6 +51,7 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Ctrl+Shift+F3 | Show every vessel on the map (the game's debug view) |
 | Ctrl+Shift+F11 | Sink your own sub |
 | Ctrl+Shift+F12 | Damage your own sub: +20% hull, one more system out of action (campaign carry-over tests) |
+| Ctrl+Shift+F5 | Host, Mixed commanders: the nearest enemy that holds a track (else the nearest) becomes reckless |
 | Ctrl+F4 / Ctrl+Shift+F4 / Ctrl+F1 | One-game test without a second player: a mission vessel becomes a stand-in partner / put it beside you / AI deaf to you |
 
 ## Campaign (prototype)

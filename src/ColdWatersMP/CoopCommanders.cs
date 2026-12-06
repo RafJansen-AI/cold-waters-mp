@@ -5,7 +5,10 @@
 //   Bold:     starts an attack on a weaker contact (CheckToAttackPlayer reads its contact x1.6), reloads 40% faster.
 //   Steady:   as the game.
 //   Cautious: wants a firmer contact (x0.6), reloads 40% slower, keeps its active sonar off unless it is the fleet's
-//             KILLER or HUNTER (it listens).
+//             KILLER or HUNTER (it listens); a cautious sub creeps (telegraph 2, a fifth of top speed) until it is in the fight.
+//   Reckless: rare (4 in 100). Attacks on almost any contact (x3), reloads twice as fast, full speed once it holds a
+//             track, never checks for incoming torpedoes (no evasion, no noisemakers) and never retreats (Raf, 6 Dec).
+// Odds: reckless 4%, bold 32%, steady 32%, cautious 32%.
 // The hooks only scale what the game already decides: the contact strength in CheckToAttackPlayer (both of its random
 // tests read decibelsLastDetected / decibelsTotalDetected), the time a shot adds to Enemy_Torpedo.enemyTorpedoTimer, and
 // VesselAI.SwitchToActiveSonar.
@@ -19,12 +22,13 @@ namespace ColdWatersMP
     {
         public static int Mode = 1; // 0 as the game, 1 mixed
         public static readonly string[] ModeNames = { "As the game", "Mixed" };
-        public enum Kind { Steady, Bold, Cautious }
+        public enum Kind { Steady, Bold, Cautious, Reckless }
         static readonly Dictionary<VesselAI, Kind> _kind = new Dictionary<VesselAI, Kind>();
         static readonly System.Random _rnd = new System.Random();
-        public static int Blocked, Faster, Slower;
+        public static int Blocked, Faster, Slower, Capped, Flank, Ignored;
+        static readonly HashSet<VesselAI> _charging = new HashSet<VesselAI>();
 
-        public static void Reset() { _kind.Clear(); Blocked = Faster = Slower = 0; }
+        public static void Reset() { _kind.Clear(); _charging.Clear(); _chargeUntil.Clear(); Steers = 0; Blocked = Faster = Slower = Capped = Flank = Ignored = 0; }
 
         static bool On { get { return Mode == 1 && CoopMatch.On && Duel.Session != null && Duel.Session.IsHost; } }
 
@@ -33,15 +37,85 @@ namespace ColdWatersMP
             if (!On || ai == null || ai.parentVessel == null || !Duel.IsHostile(ai.parentVessel) || !Duel.IsCombatant(ai.parentVessel)) return Kind.Steady;
             Kind k;
             if (_kind.TryGetValue(ai, out k)) return k;
-            int r = _rnd.Next(3);
-            k = r == 0 ? Kind.Bold : r == 1 ? Kind.Steady : Kind.Cautious;
+            int r = _rnd.Next(100); // reckless is rare: 4 in 100 units
+            k = r < 4 ? Kind.Reckless : r < 36 ? Kind.Bold : r < 68 ? Kind.Steady : Kind.Cautious;
             _kind[ai] = k;
             Duel.Log("Co-op AI commander: " + ai.parentVessel.databaseshipdata.shipclass + " [" + ai.parentVessel.vesselListIndex + "] is " + k.ToString().ToLower());
             return k;
         }
 
-        static float Eagerness(Kind k) { return k == Kind.Bold ? 1.6f : k == Kind.Cautious ? 0.6f : 1f; }
-        static float Reload(Kind k) { return k == Kind.Bold ? 0.6f : k == Kind.Cautious ? 1.4f : 1f; }
+        static float Eagerness(Kind k) { return k == Kind.Reckless ? 3f : k == Kind.Bold ? 1.6f : k == Kind.Cautious ? 0.6f : 1f; }
+        static float Reload(Kind k) { return k == Kind.Reckless ? 0.5f : k == Kind.Bold ? 0.6f : k == Kind.Cautious ? 1.4f : 1f; }
+
+        /// <summary>In the fight: leads an attack, is attacking, or has a torpedo after it.</summary>
+        static bool InCombat(VesselAI ai)
+        {
+            return ai.attackRole == "KILLER" || ai.attackRole == "HUNTER" || ai.attackingPlayer || ai.takingAction == 1 || ai.torpedoThreat != null || ai.threatingTorpedo != null;
+        }
+
+        // ---------- speed (CombatAI.AIAdjustTelegraph: 1 stop .. 6 full; engine = (telegraph-1)/5 of top speed) ----------
+        /// <summary>Cautious subs creep (telegraph 2, a fifth of top speed) until they are in the fight. Reckless units go to
+        /// full speed once they hold a track.</summary>
+        public static void Telegraph(Vessel v, ref int telegraph)
+        {
+            if (!On || v == null || v.vesselai == null) return;
+            VesselAI ai = v.vesselai;
+            Kind k = Of(ai);
+            if (k == Kind.Cautious && v.isSubmarine && telegraph > 2 && !InCombat(ai)) { telegraph = 2; Capped++; return; }
+            if (k == Kind.Reckless && ai.sensordata != null && (ai.sensordata.playerDetected || InCombat(ai)) && telegraph > 1)
+            {
+                if (telegraph < 6) Flank++;
+                telegraph = 6;
+                if (_charging.Add(ai)) Duel.Log("Co-op AI: reckless " + v.databaseshipdata.shipclass + " [" + v.vesselListIndex + "] charges at full speed");
+            }
+        }
+
+        static readonly Dictionary<VesselAI, float> _chargeUntil = new Dictionary<VesselAI, float>();
+        public static int Steers;
+        /// <summary>A reckless unit that has held a track keeps attacking (takingAction 1: VesselAI.FixedUpdate steers it at
+        /// its last known target position) for 2 min after it loses the track, as a KILLER.</summary>
+        static void Charge(VesselAI ai)
+        {
+            if (ai.sensordata == null) return;
+            if (ai.sensordata.playerDetected)
+            {
+                _chargeUntil[ai] = Time.time + 120f;
+                // straight at the target it hears (the game steers an attacker at an attack position off the target)
+                Vessel tgt = Coop.TargetOf(ai);
+                if (tgt != null && !tgt.isSinking) ai.sensordata.lastKnownTargetPosition = tgt.transform.position;
+            }
+            float until;
+            if (!_chargeUntil.TryGetValue(ai, out until) || Time.time > until) return;
+            if (ai.attackRole != "KILLER" && ai.attackRole != "HUNTER") ai.attackRole = "KILLER";
+            if (ai.takingAction != 1) { ai.takingAction = 1; Steers++; }
+        }
+        static float _tickAt;
+        /// <summary>Host, every second: the sub AI sets its telegraph directly too (VesselAI.SubmarineAI, SubmarineAI_EM), so the
+        /// speed rules are also checked here.</summary>
+        public static void Tick()
+        {
+            if (!On || Time.time < _tickAt) return;
+            _tickAt = Time.time + 1f;
+            CombatAI c = UIFunctions.globaluifunctions != null ? UIFunctions.globaluifunctions.combatai : null;
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            if (c == null || ev == null) return;
+            foreach (Vessel v in ev)
+            {
+                if (v == null || v.isSinking || v.vesselai == null || v.vesselmovement == null || !Duel.IsHostile(v) || !Duel.IsCombatant(v)) continue;
+                if (Of(v.vesselai) == Kind.Reckless) Charge(v.vesselai);
+                int t = v.vesselmovement.telegraphValue, want = t;
+                Telegraph(v, ref want);
+                if (want != t) c.AIAdjustTelegraph(v, want);
+            }
+        }
+
+        /// <summary>A reckless commander pays no attention to torpedoes (no evasion, no noisemakers) and never retreats.</summary>
+        public static bool Heeds(VesselAI ai)
+        {
+            if (!On || ai == null || Of(ai) != Kind.Reckless) return true;
+            Ignored++;
+            return false;
+        }
 
         // ---------- CheckToAttackPlayer: contact strength as this commander weighs it ----------
         public struct Saved { public SensorData Sd; public float Last, Total; }
@@ -86,11 +160,27 @@ namespace ColdWatersMP
             return false;
         }
 
+        /// <summary>Dev key (Ctrl+Shift+F5, co-op host): the nearest enemy combat unit gets a reckless commander.</summary>
+        public static void DevRecklessNearest()
+        {
+            if (!On) { Duel.Log("dev reckless: co-op host with Mixed commanders only"); return; }
+            Vessel me = GameDataManager.playervesselsonlevel[0], best = null; float bd = float.MaxValue;
+            foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
+            {
+                if (v == null || v.isSinking || v.vesselai == null || !Duel.IsHostile(v) || !Duel.IsCombatant(v)) continue;
+                float d = Vector3.Distance(v.transform.position, me.transform.position) * (v.vesselai.sensordata != null && v.vesselai.sensordata.playerDetected ? 1f : 100f); // one holding a track first
+                if (d < bd) { bd = d; best = v; }
+            }
+            if (best == null) return;
+            _kind[best.vesselai] = Kind.Reckless;
+            Duel.Log("dev: " + best.databaseshipdata.shipclass + " [" + best.vesselListIndex + "] is now reckless");
+        }
+
         public static string Summary()
         {
-            int b = 0, s = 0, c = 0;
-            foreach (Kind k in _kind.Values) { if (k == Kind.Bold) b++; else if (k == Kind.Cautious) c++; else s++; }
-            return "commanders bold " + b + ", steady " + s + ", cautious " + c + "; reloads faster " + Faster + ", slower " + Slower + "; pings held back " + Blocked;
+            int b = 0, s = 0, c = 0, x = 0;
+            foreach (Kind k in _kind.Values) { if (k == Kind.Bold) b++; else if (k == Kind.Cautious) c++; else if (k == Kind.Reckless) x++; else s++; }
+            return "commanders bold " + b + ", steady " + s + ", cautious " + c + ", reckless " + x + "; reloads faster " + Faster + ", slower " + Slower + "; pings held back " + Blocked + "; sub speed capped " + Capped + "; reckless to full " + Flank + ", kept on the attack " + Steers + ", torpedo checks skipped " + Ignored;
         }
     }
 
@@ -106,6 +196,30 @@ namespace ColdWatersMP
     {
         static void Prefix(Enemy_Torpedo __instance, out float __state) { __state = __instance != null ? __instance.enemyTorpedoTimer : 0f; }
         static void Postfix(Enemy_Torpedo __instance, float __state) { try { CoopCommanders.AfterShot(__instance, __state); } catch (System.Exception) { } }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "AIAdjustTelegraph")]
+    static class Patch_CoopCommanders_Speed
+    {
+        static void Prefix(Vessel activeVessel, ref int telegraphValue) { try { CoopCommanders.Telegraph(activeVessel, ref telegraphValue); } catch (System.Exception) { } }
+    }
+
+    [HarmonyPatch(typeof(VesselAI), "CheckTorpedoes")]
+    static class Patch_CoopCommanders_NoEvade
+    {
+        static bool Prefix(VesselAI __instance) { try { return CoopCommanders.Heeds(__instance); } catch (System.Exception) { return true; } }
+    }
+
+    [HarmonyPatch(typeof(VesselAI), "EvadeTorpedo")]
+    static class Patch_CoopCommanders_NoEvade2
+    {
+        static bool Prefix(VesselAI __instance) { try { return CoopCommanders.Heeds(__instance); } catch (System.Exception) { return true; } }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "Retreat")]
+    static class Patch_CoopCommanders_NoRetreat
+    {
+        static bool Prefix(Vessel activeVessel) { try { return activeVessel == null || CoopCommanders.Heeds(activeVessel.vesselai); } catch (System.Exception) { return true; } }
     }
 
     [HarmonyPatch(typeof(VesselAI), "SwitchToActiveSonar")]

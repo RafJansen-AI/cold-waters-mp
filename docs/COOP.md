@@ -442,3 +442,21 @@ reload time; cautious x0.6 and 1.4x, and SwitchToActiveSonar is refused unless i
 coop-commanders-1: "bold 1, steady 2, cautious 3; reloads faster 1, slower 2; pings held back 8; team keeps 9".
 Untested for feel: whether players notice the difference. Ideas not built: a "wolfpack" sub commander that waits for a
 partner unit before firing, commanders that use noisemakers earlier, and showing the client the host's new options.
+
+### 6 Dec, late afternoon: cautious subs creep, reckless commanders (Raf's ideas; logs coop-commanders-2..7)
+- **Cautious subs** stay at telegraph 2 (a fifth of top speed; telegraph 1 = stop, 6 = full, engine = (t-1)/5 of top
+  speed, read in CombatAI.AIAdjustTelegraph) until they are in the fight (KILLER/HUNTER, attacking, or a torpedo after
+  them). The sub AI writes telegraphValue directly too (VesselAI.SubmarineAI, SubmarineAI_EM), so a host tick checks
+  every second as well as the AIAdjustTelegraph prefix. Seen: Victor III at 6 kt t2; "sub speed capped 4".
+- **Reckless** (4% of units; dev key Ctrl+Shift+F5): eagerness x3, reload x0.5, VesselAI.CheckTorpedoes / EvadeTorpedo
+  and CombatAI.Retreat skipped (no evasion, no noisemakers, no retreat), telegraph 6 once it holds a track. To charge it
+  is kept on takingAction 1 (VesselAI.FixedUpdate steers that at sensordata.lastKnownTargetPosition) as KILLER for 2 min
+  after its last contact, and while it hears its target the last known position is the target itself (the game steers
+  an attacker at an attack position off the target; within 5 units it does the same). Seen: Kirov t6, speed 8 -> 11 kt,
+  bow 110 -> 89 deg off its target in 90 s, then both subs were sunk by the group: big ships charge slowly. Not seen: a
+  charge to close range, or torpedoes switching to us from a reckless ship.
+- **Why ships "turn their back" (Raf's screenshot):** in that test the top group never had a track on either sub
+  (signal 0, DEFENDER, action 0): they followed the formation's zig-zag legs. A unit with a sub in its baffles hears 300
+  less (SensorManager.SonarCheck: CheckIfIsInBaffles -> -300); a Kashin DEFENDER sat stern-on, deaf (-307), for minutes.
+  The test line now shows each unit's speed, telegraph and "bow N deg off its target". Idea not built: once the fleet is
+  alerted, escorts turn to clear their baffles / face the last attack position.
