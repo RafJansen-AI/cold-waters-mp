@@ -189,3 +189,66 @@ deaf + partner 25 dB louder. Mission "In the Presence of Wolves", player LA 17-1
 - Not yet checked: the player's own picture during the second pass (no visible side effects seen), AI behaviour with
   both tracks live (deaf off), radar/MAD/ESM, aircraft.
 Next: log hits on the partner, run with deaf off (track choice between two targets), then step 2.
+
+## 6 Dec, later: per-read targeting, masking fix, and the 2-player design
+
+### Change of method: no global swap any more
+The first test swapped `playervesselsonlevel[0]` to the partner around whole AI updates. That leaked into the real
+player's screen (Raf saw AI ping lines at an empty bearing: the line was drawn from the partner's bearing). A call-graph
+walk from the AI's update methods (`research\cecil-reach.ps1`) found every place where game code inside the AI's update
+reads "the player": about 20 methods. They split cleanly:
+- **AI decisions** (where to attack, target depth, torpedo lead, attack type, line of sight, retreat): `VesselAI`
+  CommenceAttack / ActionCheck / GetTorpedoToAttack / GetAttackType, `CombatAI` GetActualPositionToAttack /
+  BeginAttackOnPosition / PlayerIsCombatWorthy / Retreat / CheckClearLOSToTarget, plus one read in `VesselAI.FixedUpdate`
+  (last known target position) and two in `Enemy_Torpedo.FireTorpedo` (the target's speed for the lead). 25 reads.
+- **The real player's feedback**: ping line and "range gating" icon (`VesselAI.FixedUpdate`), launch transient and its
+  message (`FireTorpedo`, 5 reads), noisemaker message, event camera, voice choice, the torpedo's target list.
+Now each decision read is redirected (transpiler) to `Coop.Target()`: the partner if the AI unit currently running acts
+on the partner's track, else the player. Which unit is running is set by small prefixes (VesselAI.FixedUpdate,
+Enemy_Torpedo.FixedUpdate, CombatAI methods with a vessel argument). The global player is never changed. The log at
+start lists each patched method with "n of m player reads go to the unit's target", so a game update that moves code
+shows up at once.
+
+### Bug found: the partner masked itself
+With no boost, a stand-in Kilo at 139 dB was not heard at 4 kyd, while the player (LA, 134 dB) was heard and attacked at
+9.5 kyd from the same AI. Cause (read in `SonarCheck`): the game casts a ray from the listener towards "the player" and,
+if it hits another vessel's masking collider, divides the signal by 3-4. The real player has no such collider; the
+partner, a mission vessel, has one, so in its own pass it masked itself. Fixed: its masking collider is off during its
+pass only (other vessels still mask it, and it still masks the player in the normal pass, as the game would).
+Not yet re-tested in game (the screen-control card timed out).
+
+### The 2-player game: design
+Almost every piece exists already; co-op is a new combination.
+
+| Piece | In the host's game | In the client's game | Built from |
+|---|---|---|---|
+| Mission | the chosen single mission with its own enemies (not rewritten to one enemy); helicopters/aircraft off at first | same enemy list, received from the host | `Duel.BeforeLoadLevel` (puppet block first), `Ambient.Assign` (append a host-rolled list) |
+| The other player | puppet (AI off, driven by G_STATE) = `Coop.Partner` | puppet of the host, friendly | `Duel` puppets, team colours (`IsAlly`) |
+| AI enemies | real, AI on; hunt both players with `Coop` | copies, AI off, follow the host's states (position, speed, damage, sinking) | `Ambient` (exactly its pattern, for hostiles) |
+| AI hearing the client | second sonar pass (tested) | - | `Coop` |
+| AI torpedoes | real; their hits on the client's puppet ignored here | copies; the client's game decides hits on its own sub | `Weapons` (firer runs the real torpedo, target decides): register AI launches as the host's "own" torpedoes |
+| Client's torpedoes on AI | copy hits the real AI ship: host applies damage, tells the client it exploded | real torpedo; hits on AI copies ignored here | `Ambient.AllowHit` / `AfterTouch` / `G_AMB_HIT` |
+| Host's torpedoes on AI | normal game | AI copy shows damage/sinking from state | `Ambient` |
+| Mission end | when all AI enemies are gone, or both players are lost; the partner puppet must not count as an enemy | same rule, from the host's result | new: patch the mission-end checks |
+| A player sinks | spectates until the end | | Raf's decision 28 Nov |
+
+Order: (1) co-op engagement type in the window (host), mission with its enemies + partner puppet in both games, AI
+copies on the client, no AI weapons sent yet (client invulnerable) - first two-copy test; (2) AI torpedoes to the
+client; (3) client's torpedoes on AI ships; (4) mission end and result; (5) helicopters, aircraft, surface weapons.
+
+### Other ways to build co-op (kept open, Raf 6 Dec)
+- **A. Per-read targeting (current).** The game's AI, sensors and weapons stay as they are; we change only where each
+  AI unit's decision code looks for "the player" and give each unit a second sonar track. Cost so far: one file, ~400
+  lines, 37 + 25 redirected reads, two bugs found and fixed in one session. Risk: hidden reads we haven't met yet (other
+  weapons, aircraft, DotMod's own AI code), and fleet-level logic that still has one picture (fine for 2, weaker for 4).
+- **B. Stand-in decoy** (the MOSS trick): no AI changes, but sonar only and one merged track. A quick experiment at
+  best; superseded by A.
+- **C. Hand the AI unit to the hunted player's game.** Each AI unit runs in the game of the player it is hunting, where
+  that player *is* the player, so no retargeting at all. But moving an AI unit's whole state (VesselAI, its SensorData,
+  CombatAI's fleet roles, weapons in the air) between games mid-fight is hard, the two games' AI would each sense only
+  its own player (a unit owned by the host could not hear the client), and a handover during an attack would look
+  jumpy. Interesting for 4 players spread far apart; not first.
+- **D. Our own AI for co-op.** Full control (several tracks, target choice, fleet tactics) and no hidden reads, but a
+  re-write of the game's sub and ship AI: weeks to months, and it would play differently from single player.
+- **E. Both games run the AI in lockstep.** Not workable: the game is not deterministic (Random, physics, frame rate).
+Recommendation: keep A while it holds; C becomes worth a look if 4-player co-op hits limits of one shared fleet picture.
