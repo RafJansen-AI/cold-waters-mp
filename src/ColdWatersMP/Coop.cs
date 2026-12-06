@@ -26,6 +26,7 @@ namespace ColdWatersMP
         static Vessel _sonarPlayer;          // who "the player" is in SonarCheck right now (null: the real player)
         static int _partnerIndex = -1;
         static SensorManager _sm;
+        static bool _loggedMask;
 
         static readonly FieldInfo[] SdFields = typeof(SensorData).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
         static readonly FieldInfo[] SmFields = typeof(SensorManager).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
@@ -58,7 +59,9 @@ namespace ColdWatersMP
                 if (e[i] == null || e[i].isSinking || e[i].vesselai == null || e[i].vesselai.isNeutral) continue;
                 _partnerIndex = i; Partner = e[i];
                 Duel.AiOff(Partner);
-                _units.Clear();
+                try { Partner.vesselmovement.telegraphValue = StandInTelegraph; Partner.vesselmovement.rudderAngle = Vector2.zero; } catch (System.Exception) { } // moving at a steady speed: real flow noise
+                _lastDamage = -1f; _sunkLogged = false;
+                ClearUnits();
                 Vector3 me = GameDataManager.playervesselsonlevel[0].transform.position;
                 Log("partner = enemy " + i + " " + Partner.databaseshipdata.shipclass + " (" + Partner.databaseshipdata.shipPrefabName + "), AI off, "
                     + (Vector3.Distance(me, Partner.transform.position) * GameDataManager.yardsScale / 1000f).ToString("F1") + " kyd from you; the AI may now hunt it");
@@ -70,6 +73,38 @@ namespace ColdWatersMP
 
         /// <summary>Ctrl+F1: the AI ignores the player (to see it hunt the partner alone).</summary>
         public static float Loud;           // dev: dB added to the partner's noise
+        /// <summary>Ctrl+Shift+F4: the partner 600 yd abeam of the player, same depth, heading and speed setting, so the AI's
+        /// two tracks can be compared like for like (both should be heard about equally).</summary>
+        public static void PartnerBeside()
+        {
+            if (Partner == null) { CycleStandIn(); if (Partner == null) return; }
+            Vessel me = GameDataManager.playervesselsonlevel[0];
+            Vector3 p = me.transform.position + me.transform.right * (600f / GameDataManager.yardsScale);
+            Partner.transform.position = p; Partner.transform.rotation = me.transform.rotation;
+            try { Partner.vesselmovement.telegraphValue = me.vesselmovement.telegraphValue; Partner.vesselmovement.shipSpeed = me.vesselmovement.shipSpeed; } catch (System.Exception) { }
+            Log("partner moved 600 yd abeam of you (telegraph " + Partner.vesselmovement.telegraphValue + ")");
+            Say("Co-op test: partner beside you");
+        }
+
+        /// <summary>Ctrl+Shift+F1: you (and the partner, 600 yd abeam) to 5 kyd from the nearest AI unit, same heading.</summary>
+        public static void MoveNear()
+        {
+            Vessel me = GameDataManager.playervesselsonlevel[0];
+            Vessel best = null; float bd = float.MaxValue;
+            foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
+            {
+                if (v == null || v == Partner || v.isSinking || v.vesselai == null || v.vesselai.isNeutral) continue;
+                float d = Vector3.Distance(v.transform.position, me.transform.position);
+                if (d < bd) { bd = d; best = v; }
+            }
+            if (best == null) return;
+            Vector3 dir = me.transform.position - best.transform.position; dir.y = 0f;
+            Vector3 p = best.transform.position + dir.normalized * (5000f / GameDataManager.yardsScale);
+            Duel.Teleport(me, p, me.transform.eulerAngles.y);
+            Log("you moved to 5 kyd from " + best.databaseshipdata.shipclass);
+            if (Partner != null) PartnerBeside();
+        }
+
         /// <summary>Ctrl+F1 cycles: normal; AI deaf to the player; deaf + partner 25 dB louder.</summary>
         public static void ToggleDeaf()
         {
@@ -82,7 +117,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { RealPlayer = null; _depth = 0; Partner = null; _partnerIndex = -1; _units.Clear(); Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { Ctx = null; ClearUnits(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -135,12 +170,24 @@ namespace ColdWatersMP
             for (int k = 0; k < SmFields.Length; k++) sm0[k] = Copy(SmFields[k].GetValue(sm));
             bool wasDetected = false;
             try { wasDetected = UIFunctions.globaluifunctions.combatai.playerWasDetected; } catch (System.Exception) { }
+            // The game masks a target when a vessel lies on the ray from the listener to it (masking colliders, named by enemy
+            // index). The real player has none, but the partner is a mission vessel: its own collider would mask it (signal /3..4;
+            // a 139 dB Kilo went unheard at 4 kyd while the player, 134 dB, was heard at 9.5 kyd, 6 Dec). Off for its own pass.
+            List<Collider> own = new List<Collider>();
+            try
+            {
+                int mask = sm.maskingLayers.value;
+                foreach (Collider c in Partner.GetComponentsInChildren<Collider>()) if (c.enabled && ((1 << c.gameObject.layer) & mask) != 0) { c.enabled = false; own.Add(c); }
+                if (!_loggedMask) { _loggedMask = true; Log("partner masking colliders off during its pass: " + own.Count); }
+            }
+            catch (System.Exception ex) { Log("masking colliders: " + ex.Message); }
             InPass = true; _sonarPlayer = Partner;
             try { SonarCheckMethod.Invoke(sm, null); }
             catch (System.Exception ex) { Log("partner pass failed: " + (ex.InnerException != null ? ex.InnerException.Message : ex.Message)); }
             finally
             {
                 InPass = false; _sonarPlayer = null;
+                foreach (Collider c in own) if (c != null) c.enabled = true;
                 for (int k = 0; k < SmFields.Length; k++) Restore(sm, SmFields[k], sm0[k]);
                 try { if (!wasDetected) UIFunctions.globaluifunctions.combatai.playerWasDetected = wasDetected || AnyHeard(); } catch (System.Exception) { }
             }
@@ -164,6 +211,7 @@ namespace ColdWatersMP
                     Log(Name(ai) + " now acts on the " + (onPartner ? "partner's" : "player's") + " track (partner heard " + hq + " " + Db(u.Partner).ToString("F0") + ", player heard " + hp + " " + Db(u.Player).ToString("F0") + ")");
                 if (hq && !u.LoggedHeard) { u.LoggedHeard = true; Log(Name(ai) + " hears the partner at " + Kyd(ai.transform.position, Partner.transform.position) + " kyd"); }
                 u.OnPartner = onPartner;
+                SetCachedTarget(ai, onPartner ? Partner : GameDataManager.playervesselsonlevel[0]);
                 Load(ai.sensordata, onPartner ? u.Partner : u.Player);
                 if (Deaf && !onPartner) { } // (not reached)
             }
@@ -197,29 +245,64 @@ namespace ColdWatersMP
             f.SetValue(sm, saved);
         }
 
-        // ---------- attacking: "the player" is the partner while a unit acts on its track ----------
+        // ---------- attacking: per read site, "the player" means the unit's target ----------
+        // The global player (playervesselsonlevel[0]) is never changed (a first version swapped it around whole AI updates;
+        // that leaked into the real player's screen: ping lines at the partner's bearing, Raf 6 Dec). Instead, transpilers
+        // replace only the reads in the AI's decision code (where to attack, target depth, torpedo lead, attack type) with
+        // Coop.Target(). The reads that serve the real player stay as they are: ping line and range-gating icon
+        // (VesselAI.FixedUpdate), launch transients and messages (Enemy_Torpedo.FireTorpedo), noisemaker messages, the event
+        // camera, the torpedo's target list (all vessels + the real player). Found by walking the AI's call graph with
+        // research\cecil-reach.ps1 (6 Dec). VesselAI.playerVessel is the unit's own cache: set to its current target.
         static readonly FieldInfo PV = AccessTools.Field(typeof(VesselAI), "playerVessel");
-        public static Vessel RealPlayer;  // the real player while "the player" is swapped to the partner (null otherwise)
-        static int _depth;
-        public struct Swap { public bool On; public Vessel Player; public VesselAI Ai; public Vessel AiPlayer; }
+        public static VesselAI Ctx;   // the AI unit whose code is running (set by prefixes, put back by finalizers)
 
-        public static Swap Begin(VesselAI ai)
+        /// <summary>"The player" for the AI unit whose code is running: the partner if that unit acts on the partner's track.</summary>
+        public static Vessel Target()
         {
-            Swap s = new Swap();
+            Vessel real = GameDataManager.playervesselsonlevel[0];
             Unit u;
-            if (ai == null || InPass || !Active || !_units.TryGetValue(ai, out u) || !u.OnPartner) return s;
-            s.On = true; s.Player = GameDataManager.playervesselsonlevel[0]; s.Ai = ai; s.AiPlayer = (Vessel)PV.GetValue(ai);
-            if (_depth++ == 0) RealPlayer = s.Player;
-            GameDataManager.playervesselsonlevel[0] = Partner; PV.SetValue(ai, Partner);
-            return s;
+            if (Ctx == null || InPass || !Active || !_units.TryGetValue(Ctx, out u) || !u.OnPartner) return real;
+            return Partner;
         }
 
-        public static void End(Swap s)
+        public static VesselAI Enter(VesselAI ai) { VesselAI prev = Ctx; if (ai != null) Ctx = ai; return prev; }
+        public static void Leave(VesselAI prev) { Ctx = prev; }
+
+        static void SetCachedTarget(VesselAI ai, Vessel v) { try { if (ai != null && v != null) PV.SetValue(ai, v); } catch (System.Exception) { } }
+
+        static void ClearUnits()
         {
-            if (!s.On) return;
-            if (--_depth == 0) RealPlayer = null;
-            GameDataManager.playervesselsonlevel[0] = s.Player;
-            if (s.Ai != null) PV.SetValue(s.Ai, s.AiPlayer);
+            Vessel real = GameDataManager.playervesselsonlevel != null && GameDataManager.playervesselsonlevel.Length > 0 ? GameDataManager.playervesselsonlevel[0] : null;
+            foreach (VesselAI ai in _units.Keys) if (ai != null) SetCachedTarget(ai, real);
+            _units.Clear();
+        }
+
+        /// <summary>Transpiler helper: replace `playervesselsonlevel[0]` reads chosen by pick with Coop.Target().</summary>
+        public static IEnumerable<CodeInstruction> Redirect(IEnumerable<CodeInstruction> code, string where, System.Func<List<CodeInstruction>, int, bool> pick)
+        {
+            FieldInfo pv = AccessTools.Field(typeof(GameDataManager), "playervesselsonlevel");
+            MethodInfo tg = AccessTools.Method(typeof(Coop), "Target");
+            List<CodeInstruction> l = new List<CodeInstruction>(code);
+            int n = 0, all = 0;
+            for (int i = 0; i + 2 < l.Count; i++)
+            {
+                if (l[i].opcode != System.Reflection.Emit.OpCodes.Ldsfld || !Equals(l[i].operand, pv) || l[i + 1].opcode != System.Reflection.Emit.OpCodes.Ldc_I4_0 || l[i + 2].opcode != System.Reflection.Emit.OpCodes.Ldelem_Ref) continue;
+                all++;
+                if (l[i + 1].labels.Count > 0 || l[i + 2].labels.Count > 0 || !pick(l, i)) continue;
+                l[i].opcode = System.Reflection.Emit.OpCodes.Call; l[i].operand = tg;
+                l[i + 1].opcode = System.Reflection.Emit.OpCodes.Nop; l[i + 1].operand = null;
+                l[i + 2].opcode = System.Reflection.Emit.OpCodes.Nop; l[i + 2].operand = null;
+                n++;
+            }
+            Duel.Log("Co-op: " + where + ": " + n + " of " + all + " player reads go to the unit's target");
+            return l;
+        }
+
+        /// <summary>True if within the next `ahead` instructions after the read at i one matches.</summary>
+        public static bool Ahead(List<CodeInstruction> l, int i, int ahead, System.Func<CodeInstruction, bool> f)
+        {
+            for (int k = i + 3; k < l.Count && k <= i + 2 + ahead; k++) if (f(l[k])) return true;
+            return false;
         }
 
         public static VesselAI AiOf(Component c)
@@ -230,20 +313,29 @@ namespace ColdWatersMP
         }
 
         // ---------- log ----------
+        public static int StandInTelegraph = 3;
+        static float _lastDamage = -1f; static bool _sunkLogged;
         static float _logAt;
         public static void Tick()
         {
+            if (Partner != null && !Duel.InDuel)
+            {
+                float dmg = Partner.damagesystem != null && Partner.damagesystem.shipTotalDamagePoints > 0f ? Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f : 0f;
+                if (_lastDamage >= 0f && dmg > _lastDamage + 0.05f) Log("partner hit: damage " + _lastDamage.ToString("F0") + "% -> " + dmg.ToString("F0") + "%");
+                _lastDamage = dmg;
+                if (Partner.isSinking && !_sunkLogged) { _sunkLogged = true; Log("partner is sinking (damage " + dmg.ToString("F0") + "%)"); }
+            }
             if (!Active || Time.realtimeSinceStartup < _logAt) return;
             _logAt = Time.realtimeSinceStartup + 15f;
             string s = "";
             foreach (KeyValuePair<VesselAI, Unit> kv in _units)
             {
                 VesselAI ai = kv.Key; if (ai == null) continue;
-                s += (s.Length > 0 ? "; " : "") + Name(ai) + " " + Kyd(ai.transform.position, Partner.transform.position) + " kyd from partner, track " + (kv.Value.OnPartner ? "partner" : "player")
+                s += (s.Length > 0 ? "; " : "") + Name(ai) + " " + Kyd(ai.transform.position, Partner.transform.position) + " kyd from partner, " + Kyd(ai.transform.position, GameDataManager.playervesselsonlevel[0].transform.position) + " from you, tracks: you " + (Heard(kv.Value.Player) ? Db(kv.Value.Player).ToString("F0") : "-") + " partner " + (Heard(kv.Value.Partner) ? Db(kv.Value.Partner).ToString("F0") : "-") + ", acts on " + (kv.Value.OnPartner ? "partner" : "you")
                     + (ai.sensordata.playerDetected ? " held " + ai.sensordata.decibelsTotalDetected.ToString("F0") : " none") + ", action " + ai.takingAction + (ai.attackingPlayer ? " attacking" : "") + " " + ai.attackRole;
             }
             float nz = 0f; try { if (_sm != null) nz = (float)AccessTools.Method(typeof(SensorManager), "GetVesselNoiseLevel").Invoke(_sm, new object[] { Partner }); } catch (System.Exception) { }
-            Log("partner noise " + nz.ToString("F0") + " dB, " + (Partner.damagesystem != null ? "damage " + (Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f).ToString("F0") + "%" : "") + " | " + s);
+            Log("partner noise " + nz.ToString("F0") + " dB, speed " + (Partner.vesselmovement != null ? (Partner.vesselmovement.shipSpeed.z * 10f).ToString("F1") : "?") + " (shipSpeed.z x10), " + (Partner.damagesystem != null ? "damage " + (Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f).ToString("F0") + "%" : "") + " | " + s);
         }
     }
 
@@ -287,26 +379,105 @@ namespace ColdWatersMP
     [HarmonyPatch(typeof(SensorManager), "SetSignatureData")] static class Patch_Coop_Skip6 { static bool Prefix() { return !Coop.InPass; } }
     [HarmonyPatch(typeof(PlayerFunctions), "PlayerMessage")] static class Patch_Coop_Skip7 { [HarmonyPriority(Priority.First)] static bool Prefix() { return !Coop.InPass; } }
 
-    // Attacking the partner.
+    // ---------- which AI unit is running (context for Coop.Target) ----------
     [HarmonyPatch(typeof(VesselAI), "FixedUpdate")]
-    static class Patch_Coop_VesselAI
+    static class Patch_Coop_CtxVesselAI
     {
-        static void Prefix(VesselAI __instance, out Coop.Swap __state) { __state = Coop.Begin(__instance); }
-        static System.Exception Finalizer(System.Exception __exception, Coop.Swap __state) { Coop.End(__state); return __exception; }
-    }
+        static void Prefix(VesselAI __instance, out VesselAI __state) { __state = Coop.Enter(__instance); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
 
-    [HarmonyPatch(typeof(CombatAI), "CheckToAttackPlayer")]
-    static class Patch_Coop_CheckToAttack
-    {
-        static void Prefix(Vessel activeVessel, out Coop.Swap __state) { __state = Coop.Begin(activeVessel != null ? activeVessel.vesselai : null); }
-        static System.Exception Finalizer(System.Exception __exception, Coop.Swap __state) { Coop.End(__state); return __exception; }
+        // Only the read that stores the target's position as the unit's last known target position; the two range checks
+        // for the ping line and the "range gating" icon are the real player's.
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
+        {
+            return Coop.Redirect(code, "VesselAI.FixedUpdate", (l, i) => Coop.Ahead(l, i, 6, c => c.opcode == System.Reflection.Emit.OpCodes.Stfld && c.operand is FieldInfo && ((FieldInfo)c.operand).Name == "lastKnownTargetPosition"));
+        }
     }
 
     [HarmonyPatch(typeof(Enemy_Torpedo), "FixedUpdate")]
-    static class Patch_Coop_EnemyTorpedo
+    static class Patch_Coop_CtxEnemyTorpedo
     {
-        static void Prefix(Enemy_Torpedo __instance, out Coop.Swap __state) { __state = Coop.Begin(Coop.AiOf(__instance)); }
-        static System.Exception Finalizer(System.Exception __exception, Coop.Swap __state) { Coop.End(__state); return __exception; }
+        static void Prefix(Enemy_Torpedo __instance, out VesselAI __state) { __state = Coop.Enter(Coop.AiOf(__instance)); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "CheckToAttackPlayer")]
+    static class Patch_Coop_CtxCheckToAttack
+    {
+        static void Prefix(Vessel activeVessel, out VesselAI __state) { __state = Coop.Enter(activeVessel != null ? activeVessel.vesselai : null); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "BeginAttackOnPosition")]
+    static class Patch_Coop_CtxBeginAttack
+    {
+        static void Prefix(Vessel attackingVessel, out VesselAI __state) { __state = Coop.Enter(attackingVessel != null ? attackingVessel.vesselai : null); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "Retreat")]
+    static class Patch_Coop_CtxRetreat
+    {
+        static void Prefix(Vessel activeVessel, out VesselAI __state) { __state = Coop.Enter(activeVessel != null ? activeVessel.vesselai : null); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "CheckClearLOSToTarget")]
+    static class Patch_Coop_CtxLos
+    {
+        static void Prefix(Vessel firingVessel, out VesselAI __state) { __state = Coop.Enter(firingVessel != null ? firingVessel.vesselai : null); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "GetActualPositionToAttack")]
+    static class Patch_Coop_CtxActualPos
+    {
+        static void Prefix(Transform attackingTransform, out VesselAI __state) { __state = Coop.Enter(Coop.AiOf(attackingTransform)); }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "AttackPosition")]
+    static class Patch_Coop_CtxAttackPosition
+    {
+        static void Prefix(int i, out VesselAI __state)
+        {
+            Vessel[] e = GameDataManager.enemyvesselsonlevel;
+            __state = Coop.Enter(e != null && i >= 0 && i < e.Length && e[i] != null ? e[i].vesselai : null);
+        }
+        static System.Exception Finalizer(System.Exception __exception, VesselAI __state) { Coop.Leave(__state); return __exception; }
+    }
+
+    // ---------- the AI's decision code: every player read is the unit's target ----------
+    [HarmonyPatch]
+    static class Patch_Coop_TargetReads
+    {
+        static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(VesselAI), "CommenceAttack");
+            yield return AccessTools.Method(typeof(VesselAI), "ActionCheck");
+            yield return AccessTools.Method(typeof(VesselAI), "GetTorpedoToAttack");
+            yield return AccessTools.Method(typeof(VesselAI), "GetAttackType");
+            yield return AccessTools.Method(typeof(CombatAI), "GetActualPositionToAttack");
+            yield return AccessTools.Method(typeof(CombatAI), "BeginAttackOnPosition");
+            yield return AccessTools.Method(typeof(CombatAI), "PlayerIsCombatWorthy");
+            yield return AccessTools.Method(typeof(CombatAI), "Retreat");
+            yield return AccessTools.Method(typeof(CombatAI), "CheckClearLOSToTarget");
+        }
+
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code, MethodBase original)
+        {
+            return Coop.Redirect(code, original.DeclaringType.Name + "." + original.Name, (l, i) => true);
+        }
+    }
+
+    /// <summary>FireTorpedo: only the lead (the target's speed); the launch transient and its message are the real player's.</summary>
+    [HarmonyPatch(typeof(Enemy_Torpedo), "FireTorpedo")]
+    static class Patch_Coop_FireTorpedoReads
+    {
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code)
+        {
+            return Coop.Redirect(code, "Enemy_Torpedo.FireTorpedo", (l, i) => l[i + 3].opcode == System.Reflection.Emit.OpCodes.Ldfld && l[i + 3].operand is FieldInfo && ((FieldInfo)l[i + 3].operand).Name == "vesselmovement");
+        }
     }
 }
 
@@ -330,35 +501,11 @@ namespace ColdWatersMP
             {
                 if (!Coop.Active) return;
                 VesselAI ai = Coop.AiOf(__instance);
-                Vessel me = GameDataManager.playervesselsonlevel[0];
-                Duel.Log("Co-op test: " + (ai != null && ai.parentVessel != null ? ai.parentVessel.databaseshipdata.shipclass : "?") + " fired a torpedo; \"the player\" during the launch: "
-                    + (me == Coop.Partner ? "the partner" : "the real player") + ", partner at " + (ai != null ? (Vector3.Distance(ai.transform.position, Coop.Partner.transform.position) * GameDataManager.yardsScale / 1000f).ToString("F1") : "?") + " kyd");
+                Vessel me = Coop.Target();
+                Duel.Log("Co-op test: " + (ai != null && ai.parentVessel != null ? ai.parentVessel.databaseshipdata.shipclass : "?") + " fired a torpedo at "
+                    + (me == Coop.Partner ? "the partner" : "the player") + ", partner at " + (ai != null ? (Vector3.Distance(ai.transform.position, Coop.Partner.transform.position) * GameDataManager.yardsScale / 1000f).ToString("F1") : "?") + " kyd");
             }
             catch (System.Exception) { }
-        }
-    }
-}
-
-namespace ColdWatersMP
-{
-    /// <summary>VesselAI.FixedUpdate draws the AI's active-sonar ping on the player's map with DrawPingLine, which aims the
-    /// line from "the player" to the pinging vessel. During the swap that was the partner, so the player saw a ping line
-    /// at the partner's bearing from his own position (Raf, 6 Dec: pings from the south-east with nothing there). The map
-    /// is the real player's: draw it with the real player.</summary>
-    [HarmonyPatch(typeof(TacticalMap), "DrawPingLine")]
-    static class Patch_Coop_PingLine
-    {
-        static void Prefix(out Vessel __state)
-        {
-            __state = null;
-            if (Coop.RealPlayer == null) return;
-            __state = GameDataManager.playervesselsonlevel[0];
-            GameDataManager.playervesselsonlevel[0] = Coop.RealPlayer;
-        }
-        static System.Exception Finalizer(System.Exception __exception, Vessel __state)
-        {
-            if (__state != null) GameDataManager.playervesselsonlevel[0] = __state;
-            return __exception;
         }
     }
 }

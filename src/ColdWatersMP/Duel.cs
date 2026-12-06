@@ -1140,7 +1140,7 @@ namespace ColdWatersMP
             return Mathf.Min(ray, map);
         }
 
-        static void Teleport(Vessel v, Vector3 pos, float heading)
+        internal static void Teleport(Vessel v, Vector3 pos, float heading)
         {
             if (v == null) return; // Unity-destroyed vessel from an earlier mission
             Vector3 p = pos; p.y = v.transform.position.y; // keep own spawn depth
