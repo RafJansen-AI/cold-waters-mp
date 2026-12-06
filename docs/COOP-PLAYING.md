@@ -56,7 +56,7 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Ctrl+F4 / Ctrl+Shift+F4 / Ctrl+F1 | One-game test without a second player: a mission vessel becomes a stand-in partner / put it beside you / AI deaf to you |
 
 ## Campaign (prototype)
-The host plays a campaign; the partner joins each encounter as a guest.
+The host plays a campaign; the partner joins each encounter as a guest. Step-by-step test guide: `COOP-CAMPAIGN-TESTING.md`.
 1. Host: Engagement **Co-op vs AI** (Battle tab), then start or load a campaign as usual.
 2. Partner: start any single mission, pick a vessel and wait at its briefing ("waiting for the host").
 3. When the host's sub meets the enemy on the strategic map (hold the left mouse button to sail at flank speed towards
