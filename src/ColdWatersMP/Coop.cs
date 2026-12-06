@@ -128,14 +128,14 @@ namespace ColdWatersMP
             Vessel me = GameDataManager.playervesselsonlevel[0], best = null; float bd = float.MaxValue;
             foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
             {
-                if (v == null || v.isSinking || !Duel.IsHostile(v)) continue;
+                if (v == null || v.isSinking || !Duel.IsHostile(v) || !Duel.IsCombatant(v)) continue; // SinkShip throws on a whale
                 float d = Vector3.Distance(v.transform.position, me.transform.position);
                 if (d < bd) { bd = d; best = v; }
             }
             if (best == null) { Log("dev sink: no enemy afloat"); return; }
             Compartment c = best.GetComponentInChildren<Compartment>();
             if (c == null) { Log("dev sink: no compartment"); return; }
-            c.SinkShip(best, true);
+            try { c.SinkShip(best, true); } catch (System.Exception ex) { Log("dev sink failed: " + ex.Message); return; }
             Log("dev sink: " + best.databaseshipdata.shipclass + " [" + best.vesselListIndex + "] sunk");
         }
 
@@ -146,7 +146,7 @@ namespace ColdWatersMP
             Vessel me = GameDataManager.playervesselsonlevel[0];
             Compartment c = me != null ? me.GetComponentInChildren<Compartment>() : null;
             if (c == null || me.isSinking) return;
-            c.SinkShip(me, true);
+            try { c.SinkShip(me, true); } catch (System.Exception ex) { Log("dev self-sink failed: " + ex.Message); return; }
             Log("dev self-sink: our vessel sunk");
         }
 
