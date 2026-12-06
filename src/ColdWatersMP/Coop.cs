@@ -118,7 +118,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { Ctx = null; ClearUnits(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -314,11 +314,35 @@ namespace ColdWatersMP
         }
 
         // ---------- log ----------
+        // Attack runs: an AI unit sets attackingPlayer, pings once a second for 5 s ("range gating", read in VesselAI.FixedUpdate),
+        // then fires (CommenceAttack). Raf heard pings every second (6 Dec): log each run with its target, to compare the rate
+        // with plain single player (dev keys on).
+        static readonly Dictionary<VesselAI, bool> _attacking = new Dictionary<VesselAI, bool>();
+        static void WatchAttacks()
+        {
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            if (ev == null || GameDataManager.playervesselsonlevel == null || GameDataManager.playervesselsonlevel.Length == 0 || GameDataManager.playervesselsonlevel[0] == null) return;
+            foreach (Vessel v in ev)
+            {
+                if (v == null || v.vesselai == null || !v.vesselai.enabled) continue;
+                bool now = v.vesselai.attackingPlayer, was;
+                _attacking.TryGetValue(v.vesselai, out was);
+                if (now && !was)
+                {
+                    Unit u; bool onP = Active && _units.TryGetValue(v.vesselai, out u) && u.OnPartner;
+                    Duel.Log("AI attack run: " + v.databaseshipdata.shipclass + " [" + v.vesselListIndex + "] on " + (onP ? "the partner" : "the player") + " (pings 1/s for 5 s, then fires), "
+                        + Kyd(v.transform.position, (onP ? Partner : GameDataManager.playervesselsonlevel[0]).transform.position) + " kyd");
+                }
+                _attacking[v.vesselai] = now;
+            }
+        }
+
         public static int StandInTelegraph = 3;
         static float _lastDamage = -1f; static bool _sunkLogged;
         static float _logAt;
         public static void Tick()
         {
+            if (GameDataManager.missionMode && Duel.Session != null && CwmpPlugin.DevKeysOn) { try { WatchAttacks(); } catch (System.Exception) { } }
             if (Partner != null && !Duel.InDuel)
             {
                 float dmg = Partner.damagesystem != null && Partner.damagesystem.shipTotalDamagePoints > 0f ? Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f : 0f;
