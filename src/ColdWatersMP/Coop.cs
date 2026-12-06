@@ -1124,3 +1124,36 @@ namespace ColdWatersMP
         }
     }
 }
+
+namespace ColdWatersMP
+{
+    /// <summary>Leaving combat (MissionManager.HaveContact: "VESSELS NEARBY" blocks Leave Combat in a campaign, 6 Dec): the
+    /// partner's puppet and the decoy-ghost slots are not contacts to sail away from. Same trick as the after-action
+    /// report: for that call they count as BIOLOGIC, which the check skips.</summary>
+    [HarmonyPatch(typeof(MissionManager), "HaveContact")]
+    static class Patch_Coop_LeaveCombat
+    {
+        static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
+        static void Prefix(out List<KeyValuePair<Vessel, DatabaseShipData>> __state)
+        {
+            __state = null;
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            if (ev == null || Duel.HostileCount == 0) return;
+            __state = new List<KeyValuePair<Vessel, DatabaseShipData>>();
+            for (int i = 0; i < Duel.HostileStart && i < ev.Length; i++)
+            {
+                Vessel v = ev[i];
+                if (v == null || v.databaseshipdata == null) continue;
+                DatabaseShipData c = (DatabaseShipData)Clone.Invoke(v.databaseshipdata, null);
+                c.shipType = "BIOLOGIC";
+                __state.Add(new KeyValuePair<Vessel, DatabaseShipData>(v, v.databaseshipdata));
+                v.databaseshipdata = c;
+            }
+        }
+        static System.Exception Finalizer(System.Exception __exception, List<KeyValuePair<Vessel, DatabaseShipData>> __state)
+        {
+            if (__state != null) foreach (KeyValuePair<Vessel, DatabaseShipData> kv in __state) if (kv.Key != null) kv.Key.databaseshipdata = kv.Value;
+            return __exception;
+        }
+    }
+}
