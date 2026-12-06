@@ -162,7 +162,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { _exitShown = false; _decidedAt = -1f; CoopSettings.Reset(); CoopMap.Reset(); CoopContacts.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -398,6 +398,7 @@ namespace ColdWatersMP
         static float _lastDamage = -1f; static bool _sunkLogged;
         static float _logAt;
         static float _endCheckAt;
+        static bool _exitShown; static float _decidedAt = -1f;
         static bool _wasActive;
         public static void Tick()
         {
@@ -406,6 +407,16 @@ namespace ColdWatersMP
             _wasActive = act;
             try { CoopSpectate.Tick(); } catch (System.Exception) { }
             try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
+            if (CoopMatch.On && Duel.ResultFinal && !_exitShown)
+            {
+                if (_decidedAt < 0f) _decidedAt = Time.realtimeSinceStartup;
+                else if (Time.realtimeSinceStartup - _decidedAt > 8f)
+                {
+                    _exitShown = true;
+                    try { UIFunctions.globaluifunctions.missionmanager.BringInExitMenu(false); Log("match decided: exit menu shown (Leave Combat ends the mission)"); }
+                    catch (System.Exception ex) { Log("exit menu: " + ex.Message); }
+                }
+            }
             if (CoopMatch.On && Time.realtimeSinceStartup >= _endCheckAt) { _endCheckAt = Time.realtimeSinceStartup + 3f; try { Duel.CoopCheckEnd(); } catch (System.Exception) { } }
             if (GameDataManager.missionMode && Duel.Session != null && CwmpPlugin.DevKeysOn) { try { WatchAttacks(); } catch (System.Exception) { } }
             if (Partner != null && !Duel.InDuel)

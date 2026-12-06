@@ -1302,6 +1302,7 @@ namespace ColdWatersMP
             Log("RESULT " + Result);
             Say(what);
         }
+        public static bool ResultFinal { get { return _resultFinal; } }
         public static void CoopCheckEnd() { if (CoopMatch.On && !_resultFinal) CoopEnd(); }
 
         static void CheckEnd()
