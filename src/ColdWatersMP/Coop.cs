@@ -1055,7 +1055,9 @@ namespace ColdWatersMP
         {
             __state = null;
             Vessel[] ev = GameDataManager.enemyvesselsonlevel;
-            if (!CoopMatch.On || ev == null || Duel.HostileCount == 0) return;
+            // Not CoopMatch.On: the report is built after Leave Combat, when the mission-end code has already cleared it; the
+            // enemy-list layout (HostileCount > 0 only in co-op) stays until the next mission loads.
+            if (ev == null || Duel.HostileCount == 0) return;
             __state = new List<KeyValuePair<Vessel, DatabaseShipData>>();
             for (int i = 0; i < Duel.HostileStart && i < ev.Length; i++)
             {

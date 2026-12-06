@@ -337,6 +337,7 @@ namespace ColdWatersMP
             _ownAtStations = false; _heldStations = null; // an opponent's AtStations may already be true: they can be quicker
             Weapons.Reset();
             Dipping.Reset();
+            HostileCount = 0; CoopMatch.On = false; // set again below for a co-op match; a single-player mission after one must not keep them
             NanGuard.Reset();
             if (!Active || !GameDataManager.missionMode) return true;
             SyncRoster();
