@@ -33,8 +33,28 @@ namespace ColdWatersMP
         static readonly FieldInfo[] SmFields = typeof(SensorManager).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
         static readonly MethodInfo SonarCheckMethod = AccessTools.Method(typeof(SensorManager), "SonarCheck");
 
-        class Unit { public object[] Player, Partner; public bool OnPartner; public bool LoggedHeard; public float SwitchedAt = -1000f; }
+        class Unit { public object[] Player, Partner; public bool OnPartner; public bool LoggedHeard; public float SwitchedAt = -1000f; public float RawPlayer = -999f, RawPartner = -999f; }
         static readonly Dictionary<VesselAI, Unit> _units = new Dictionary<VesselAI, Unit>();
+        static readonly FieldInfo SensorOfContacts = AccessTools.Field(typeof(SensorManager), "sensorOfContacts");
+
+        /// <summary>The unit's signal from "the player" in the pass just run (SensorManager.sensorOfContacts, before the
+        /// detection threshold): for the test line.</summary>
+        static void Raw(SensorManager sm, bool partner)
+        {
+            try
+            {
+                float[] a = sm != null && SensorOfContacts != null ? SensorOfContacts.GetValue(sm) as float[] : null;
+                if (a == null) return;
+                foreach (KeyValuePair<VesselAI, Unit> kv in _units)
+                {
+                    if (kv.Key == null || kv.Key.parentVessel == null) continue;
+                    int i = kv.Key.parentVessel.vesselListIndex;
+                    if (i < 0 || i >= a.Length) continue;
+                    if (partner) kv.Value.RawPartner = a[i]; else kv.Value.RawPlayer = a[i];
+                }
+            }
+            catch (System.Exception) { }
+        }
 
         static void Log(string s) { Duel.Log("Co-op test: " + s); }
 
@@ -189,6 +209,25 @@ namespace ColdWatersMP
             return v;
         }
 
+        // SensorData also holds the unit's equipment state (sonar on, pinging, towed array out, sonobuoys, waypoints): that is the
+        // unit's, not a track's. Each snapshot swap carries it over from the live data, or the partner's copy kept the state of the
+        // unit's first check for good (Raf's test 6 Dec: 8 units, the partner never heard once, at 137 dB and 2 kyd behind the player).
+        static readonly HashSet<string> EquipNames = new HashSet<string> { "usingPassiveSonar", "usingActiveSonar", "usingTowedArray", "lastDipDetected", "sonobuoys", "sonobuoySonarIDs", "unitWaypoints" };
+        static void CopyEquip(object[] from, object[] to)
+        {
+            for (int k = 0; k < SdFields.Length; k++) if (EquipNames.Contains(SdFields[k].Name)) to[k] = from[k];
+        }
+        static string Equip(object[] v)
+        {
+            string s = "";
+            for (int k = 0; k < SdFields.Length; k++)
+            {
+                string n = SdFields[k].Name;
+                if ((n == "usingPassiveSonar" || n == "usingActiveSonar" || n == "usingTowedArray") && (bool)v[k]) s += n == "usingPassiveSonar" ? "P" : n == "usingActiveSonar" ? "A" : "T";
+            }
+            return s.Length > 0 ? s : "0";
+        }
+
         static bool Heard(object[] v) { for (int k = 0; k < SdFields.Length; k++) if (SdFields[k].Name == "playerDetected") return (bool)v[k]; return false; }
         static float Db(object[] v) { for (int k = 0; k < SdFields.Length; k++) if (SdFields[k].Name == "decibelsTotalDetected") return (float)v[k]; return 0f; }
 
@@ -208,7 +247,7 @@ namespace ColdWatersMP
                 if (!_units.TryGetValue(ai, out u)) { u = new Unit(); u.Player = Save(ai.sensordata); u.Partner = Fresh(ai.sensordata); _units[ai] = u; }
                 else if (u.OnPartner) u.Partner = Save(ai.sensordata);
                 else u.Player = Save(ai.sensordata);
-                Load(ai.sensordata, u.Partner);
+                CopyEquip(u.OnPartner ? u.Partner : u.Player, u.Partner); Load(ai.sensordata, u.Partner);
             }
             // The sensor manager's own state (the player's picture, timers, transient flag): saved and put back.
             object[] sm0 = new object[SmFields.Length];
@@ -227,7 +266,7 @@ namespace ColdWatersMP
             }
             catch (System.Exception ex) { Log("masking colliders: " + ex.Message); }
             InPass = true; _sonarPlayer = Partner;
-            try { SonarCheckMethod.Invoke(sm, null); }
+            try { SonarCheckMethod.Invoke(sm, null); Raw(sm, true); }
             catch (System.Exception ex) { Log("partner pass failed: " + (ex.InnerException != null ? ex.InnerException.Message : ex.Message)); }
             finally
             {
@@ -236,7 +275,7 @@ namespace ColdWatersMP
                 for (int k = 0; k < SmFields.Length; k++) Restore(sm, SmFields[k], sm0[k]);
                 try { if (!wasDetected) UIFunctions.globaluifunctions.combatai.playerWasDetected = wasDetected || AnyHeard(); } catch (System.Exception) { }
             }
-            foreach (VesselAI ai in ais) { Unit u = _units[ai]; u.Partner = Save(ai.sensordata); Load(ai.sensordata, u.Player); }
+            foreach (VesselAI ai in ais) { Unit u = _units[ai]; u.Partner = Save(ai.sensordata); CopyEquip(u.Partner, u.Player); Load(ai.sensordata, u.Player); }
         }
 
         static bool AnyHeard() { foreach (Unit u in _units.Values) if (Heard(u.Partner)) return true; return false; }
@@ -245,6 +284,7 @@ namespace ColdWatersMP
         public static void AfterSonarCheck()
         {
             if (InPass || !Active) return;
+            Raw(_sm, false);
             foreach (KeyValuePair<VesselAI, Unit> kv in _units)
             {
                 VesselAI ai = kv.Key; Unit u = kv.Value;
@@ -270,7 +310,7 @@ namespace ColdWatersMP
                 if (hq && !u.LoggedHeard) { u.LoggedHeard = true; Log(Name(ai) + " hears the partner at " + Kyd(ai.transform.position, Partner.transform.position) + " kyd"); }
                 u.OnPartner = onPartner;
                 SetCachedTarget(ai, onPartner ? Partner : GameDataManager.playervesselsonlevel[0]);
-                Load(ai.sensordata, onPartner ? u.Partner : u.Player);
+                if (onPartner) CopyEquip(u.Player, u.Partner); Load(ai.sensordata, onPartner ? u.Partner : u.Player);
                 if (Deaf && !onPartner) { } // (not reached)
             }
         }
@@ -453,7 +493,8 @@ namespace ColdWatersMP
             {
                 VesselAI ai = kv.Key; if (ai == null) continue;
                 s += (s.Length > 0 ? "; " : "") + Name(ai) + " " + Kyd(ai.transform.position, Partner.transform.position) + " kyd from partner, " + Kyd(ai.transform.position, GameDataManager.playervesselsonlevel[0].transform.position) + " from you, tracks: you " + (Heard(kv.Value.Player) ? Db(kv.Value.Player).ToString("F0") : "-") + " partner " + (Heard(kv.Value.Partner) ? Db(kv.Value.Partner).ToString("F0") : "-") + ", acts on " + (kv.Value.OnPartner ? "partner" : "you")
-                    + (ai.sensordata.playerDetected ? " held " + ai.sensordata.decibelsTotalDetected.ToString("F0") : " none") + ", action " + ai.takingAction + (ai.attackingPlayer ? " attacking" : "") + " " + ai.attackRole;
+                    + (ai.sensordata.playerDetected ? " held " + ai.sensordata.decibelsTotalDetected.ToString("F0") : " none") + ", action " + ai.takingAction + (ai.attackingPlayer ? " attacking" : "") + " " + ai.attackRole
+                    + ", signal you " + kv.Value.RawPlayer.ToString("F1") + " partner " + kv.Value.RawPartner.ToString("F1") + ", gear " + Equip(kv.Value.Player) + "/" + Equip(kv.Value.Partner);
             }
             float nz = 0f; try { if (_sm != null) nz = (float)AccessTools.Method(typeof(SensorManager), "GetVesselNoiseLevel").Invoke(_sm, new object[] { Partner }); } catch (System.Exception) { }
             Log("partner noise " + nz.ToString("F0") + " dB, speed " + (Partner.vesselmovement != null ? (Partner.vesselmovement.shipSpeed.z * 10f).ToString("F1") : "?") + " (shipSpeed.z x10), " + (Partner.damagesystem != null ? "damage " + (Partner.damagesystem.shipCurrentDamagePoints / Partner.damagesystem.shipTotalDamagePoints * 100f).ToString("F0") + "%" : "") + " | " + s);
