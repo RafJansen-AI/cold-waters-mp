@@ -1039,3 +1039,38 @@ namespace ColdWatersMP
         }
     }
 }
+
+namespace ColdWatersMP
+{
+    /// <summary>After-action report in co-op: the game lists every vessel of the enemy list (UIFunctions.GetEngagedContactsList),
+    /// so the partner's sub showed as an enemy that "ESCAPED" (6 Dec). The partner's puppet and the decoy-ghost slots
+    /// are left out for that call (see below).</summary>
+    [HarmonyPatch(typeof(UIFunctions), "GetEngagedContactsList")]
+    static class Patch_Coop_AfterActionReport
+    {
+        // The list skips BIOLOGIC vessels; for this call the puppet and ghost slots get their own copy of their ship data marked
+        // BIOLOGIC (the shared class data is not touched; indexes stay as they are, GetShipStatus uses them).
+        static readonly MethodInfo Clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
+        static void Prefix(out List<KeyValuePair<Vessel, DatabaseShipData>> __state)
+        {
+            __state = null;
+            Vessel[] ev = GameDataManager.enemyvesselsonlevel;
+            if (!CoopMatch.On || ev == null || Duel.HostileCount == 0) return;
+            __state = new List<KeyValuePair<Vessel, DatabaseShipData>>();
+            for (int i = 0; i < Duel.HostileStart && i < ev.Length; i++)
+            {
+                Vessel v = ev[i];
+                if (v == null || v.databaseshipdata == null) continue;
+                DatabaseShipData c = (DatabaseShipData)Clone.Invoke(v.databaseshipdata, null);
+                c.shipType = "BIOLOGIC";
+                __state.Add(new KeyValuePair<Vessel, DatabaseShipData>(v, v.databaseshipdata));
+                v.databaseshipdata = c;
+            }
+        }
+        static System.Exception Finalizer(System.Exception __exception, List<KeyValuePair<Vessel, DatabaseShipData>> __state)
+        {
+            if (__state != null) foreach (KeyValuePair<Vessel, DatabaseShipData> kv in __state) if (kv.Key != null) kv.Key.databaseshipdata = kv.Value;
+            return __exception;
+        }
+    }
+}
