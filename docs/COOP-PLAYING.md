@@ -41,3 +41,13 @@ Two players on one side against a mission's own enemies. Not in a release yet; t
 | Ctrl+Shift+F3 | Show every vessel on the map (the game's debug view) |
 | Ctrl+Shift+F11 | Sink your own sub |
 | Ctrl+F4 / Ctrl+Shift+F4 / Ctrl+F1 | One-game test without a second player: a mission vessel becomes a stand-in partner / put it beside you / AI deaf to you |
+
+## Campaign (prototype)
+The host plays a campaign; the partner joins each encounter as a guest.
+1. Host: Engagement **Co-op vs AI** (Battle tab), then start or load a campaign as usual.
+2. Partner: start any single mission, pick a vessel and wait at its briefing ("waiting for the host").
+3. When the host's sub meets the enemy on the strategic map (hold the left mouse button to sail at flank speed towards
+   a spot; right button = patrol speed), the encounter loads in both games: same map, same enemies.
+4. Fight it out; Leave Combat ends it for the host, whose campaign carries on (after-action report, experience).
+5. For the next encounter the partner starts a single mission again. The partner's sub is fresh each time; only the
+   host's campaign is saved.

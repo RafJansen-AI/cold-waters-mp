@@ -319,3 +319,13 @@ Known gaps (next):
   contact" = the encounter. DotMod's "Skip Mission" (Left Alt + Numpad /) gives new orders, not an encounter.
 - Campaign saves are in `%USERPROFILE%\AppData\LocalLow\Killerfish Games\Cold Waters\savegame`, shared with the GOG
   install. NATO 1984 uses campaign002 (empty on this PC); no save was written in the tests (no autosave reached).
+- **Update, 09:30: a full co-op campaign encounter works** (NATO North Atlantic 1984, new campaign): the host met
+  2 Victor I/II; the client, waiting in a single mission, loaded the same encounter on the campaign's map (the match
+  now carries the combat coordinates, elevation map and navigation map: `..._bathymetry` -> `..._navmap`; the client
+  keeps its own date when the host's is empty); both fought; a Victor II's TEST-71M was steered on the wire ("waypoint
+  moved 5387 yd"); VICTORY on both; the host left combat (the partner no longer blocks it: MissionManager.HaveContact
+  sees the puppet slots as BIOLOGIC), got a clean after-action report (only the two Victors, 48,680 experience) and was
+  back on the strategic map. No save file was written in these tests (the shared savegame folder is unchanged).
+- Still open for campaign co-op: the client has to start a single mission again for every encounter; the client's sub
+  is fresh each time (v0 by design); only the host's campaign progresses; the navigation map name is derived, not read
+  from campaign_data.txt; untested with surface groups, ports, special missions.
