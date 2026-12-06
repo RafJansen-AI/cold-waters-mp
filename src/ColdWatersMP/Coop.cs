@@ -121,6 +121,24 @@ namespace ColdWatersMP
             catch (System.Exception ex) { Log("show contacts failed: " + ex.Message); }
         }
 
+        /// <summary>Ctrl+Shift+F2 (dev, co-op host): sink the nearest AI enemy (tests the result and the mission end).</summary>
+        public static void DevSinkNearest()
+        {
+            if (!CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost) { Log("dev sink: co-op host only"); return; }
+            Vessel me = GameDataManager.playervesselsonlevel[0], best = null; float bd = float.MaxValue;
+            foreach (Vessel v in GameDataManager.enemyvesselsonlevel)
+            {
+                if (v == null || v.isSinking || !Duel.IsHostile(v)) continue;
+                float d = Vector3.Distance(v.transform.position, me.transform.position);
+                if (d < bd) { bd = d; best = v; }
+            }
+            if (best == null) { Log("dev sink: no enemy afloat"); return; }
+            Compartment c = best.GetComponentInChildren<Compartment>();
+            if (c == null) { Log("dev sink: no compartment"); return; }
+            c.SinkShip(best, true);
+            Log("dev sink: " + best.databaseshipdata.shipclass + " [" + best.vesselListIndex + "] sunk");
+        }
+
         /// <summary>Ctrl+F1 cycles: normal; AI deaf to the player; deaf + partner 25 dB louder.</summary>
         public static void ToggleDeaf()
         {
@@ -133,7 +151,7 @@ namespace ColdWatersMP
             try { PlayerFunctions pf = UIFunctions.globaluifunctions.playerfunctions; pf.PlayerMessage(what, pf.messageLogColors["Helm"], "CWMP"); } catch (System.Exception) { }
         }
 
-        public static void Reset() { Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
+        public static void Reset() { CoopSettings.Reset(); Ctx = null; ClearUnits(); _attacking.Clear(); Partner = null; _partnerIndex = -1; Deaf = false; InPass = false; _sonarPlayer = null; }
 
         // ---------- the partner's sonar pass ----------
         static object[] Save(SensorData sd)
@@ -371,6 +389,7 @@ namespace ColdWatersMP
         static float _endCheckAt;
         public static void Tick()
         {
+            try { CoopSettings.Tick(); } catch (System.Exception ex) { Duel.Log("~Co-op wire guidance failed: " + ex.Message); }
             if (CoopMatch.On && Time.realtimeSinceStartup >= _endCheckAt) { _endCheckAt = Time.realtimeSinceStartup + 3f; try { Duel.CoopCheckEnd(); } catch (System.Exception) { } }
             if (GameDataManager.missionMode && Duel.Session != null && CwmpPlugin.DevKeysOn) { try { WatchAttacks(); } catch (System.Exception) { } }
             if (Partner != null && !Duel.InDuel)
@@ -585,17 +604,19 @@ namespace ColdWatersMP
         {
             _cls = null; _beh = null; _crit = null; _inst = null; _slots = null;
             if (Duel.Engagement != Duel.CoopMode || d == null || d.kmShipClasses == null) return;
-            int n = System.Math.Min(d.kmShipClasses.Length, 12);
+            int n0 = System.Math.Min(d.kmShipClasses.Length, 12), n = n0 + CoopSettings.Extra(n0, 12);
+            if (n0 == 0) { _cls = null; Duel.Log("Co-op: the mission has no enemies"); return; }
             _cls = new int[n]; _beh = new string[n]; _crit = new bool[n]; _inst = new int[n]; _slots = new int[n];
-            for (int i = 0; i < n; i++)
+            for (int k = 0; k < n; k++)
             {
-                _cls[i] = d.kmShipClasses[i];
-                _beh[i] = d.enemyShipBehaviour != null && i < d.enemyShipBehaviour.Length && d.enemyShipBehaviour[i] != null ? d.enemyShipBehaviour[i] : "DEFENSIVE";
-                _crit[i] = d.enemyUnitMissionCritical != null && i < d.enemyUnitMissionCritical.Length && d.enemyUnitMissionCritical[i];
-                _inst[i] = d.kmShipInstances != null && i < d.kmShipInstances.Length ? d.kmShipInstances[i] : 0;
-                _slots[i] = d.kmSlots != null && i < d.kmSlots.Length ? d.kmSlots[i] : 0;
+                int i = k % n0; // more enemies: copies of the mission's own, in order
+                _cls[k] = d.kmShipClasses[i];
+                _beh[k] = d.enemyShipBehaviour != null && i < d.enemyShipBehaviour.Length && d.enemyShipBehaviour[i] != null ? d.enemyShipBehaviour[i] : "DEFENSIVE";
+                _crit[k] = d.enemyUnitMissionCritical != null && i < d.enemyUnitMissionCritical.Length && d.enemyUnitMissionCritical[i];
+                _inst[k] = d.kmShipInstances != null && i < d.kmShipInstances.Length ? d.kmShipInstances[i] : 0;
+                _slots[k] = d.kmSlots != null && i < d.kmSlots.Length ? d.kmSlots[i] : 0;
             }
-            Duel.Log("Co-op: the mission's enemies for this match: " + n + " (" + Describe() + ")");
+            Duel.Log("Co-op: the mission's enemies for this match: " + n + (n > n0 ? " (" + n0 + " in the mission, " + CoopSettings.EnemyMoreNames[CoopSettings.EnemyMore] + ")" : "") + ": " + Describe());
         }
 
         public static string Describe()
@@ -657,5 +678,75 @@ namespace ColdWatersMP
             }
             else Duel.Log("Co-op: hostiles " + Duel.HostileStart + ".." + (Duel.HostileStart + Duel.HostileCount - 1) + " are run by the host");
         }
+    }
+}
+
+namespace ColdWatersMP
+{
+    /// <summary>Co-op difficulty (host settings, Battle tab, Raf 6 Dec: "more opponents, more intelligent AI"). Only the host
+    /// runs the AI, so nothing here is sent except the enemy list, which travels with the match anyway.</summary>
+    public static class CoopSettings
+    {
+        public static int EnemyMore;   // 0 as the mission, 1 half as many again, 2 twice as many
+        public static int Aggression;  // 0 as the difficulty, 1 aggressive, 2 relentless
+        public static bool WireGuide = true;
+        public static readonly string[] EnemyMoreNames = { "As the mission", "Half as many again", "Twice as many" };
+        public static readonly string[] AggressionNames = { "As the difficulty", "Aggressive", "Relentless" };
+
+        /// <summary>CombatAI.InitialiseCombatAI postfix (host, co-op): bigger salvos and more weapons in the water.
+        /// The game's own values (read): torpedo salvo 2/3/3/4, weapons in play 6/9/12/.. by difficulty.</summary>
+        public static void AfterInitCombatAI(CombatAI c)
+        {
+            if (!CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost || c == null) return;
+            float salvo0 = c.torpedoSalvoSize; int max0 = c.maxWeaponsInPlay;
+            if (Aggression > 0)
+            {
+                c.torpedoSalvoSize += Aggression;
+                c.missileSalvoSize += Aggression;
+                c.maxWeaponsInPlay = Mathf.RoundToInt(max0 * (1f + 0.5f * Aggression));
+            }
+            Duel.Log("Co-op AI: " + AggressionNames[Aggression] + ": torpedo salvo " + salvo0 + " -> " + c.torpedoSalvoSize + ", weapons in play " + max0 + " -> " + c.maxWeaponsInPlay + "; wire guidance " + (WireGuide ? "on" : "off"));
+        }
+
+        // ---------- wire guidance ----------
+        static float _wireAt;
+        static readonly HashSet<Torpedo> _guided = new HashSet<Torpedo>();
+        public static int WireUpdates;
+
+        /// <summary>Host, co-op, every second: an AI torpedo still on its wire and not yet locked on is steered to where its
+        /// launcher now places its target (the launcher's track), as a player does with the wire. The game's AI never
+        /// steers after launch (Torpedo.FixedUpdate turns towards initialWaypointPosition until it starts searching).</summary>
+        public static void Tick()
+        {
+            if (!WireGuide || !CoopMatch.On || Duel.Session == null || !Duel.Session.IsHost) return;
+            if (Time.time < _wireAt) return;
+            _wireAt = Time.time + 1f;
+            foreach (Torpedo t in Object.FindObjectsOfType<Torpedo>())
+            {
+                if (t == null || !t.onWire || t.searching || t.targetTransform != null || t.destroyMe) continue;
+                Vessel from = t.vesselFiredFrom;
+                if (from == null || from.isSinking || !Duel.IsHostile(from) || from.vesselai == null || from.vesselai.sensordata == null) continue;
+                SensorData sd = from.vesselai.sensordata;
+                if (!sd.playerDetected) continue; // nothing better to steer by
+                Vector3 to = sd.lastKnownTargetPosition;
+                if (!NanGuard.Ok(to) || to == Vector3.zero) continue;
+                float moved = Vector3.Distance(t.initialWaypointPosition, to) * GameDataManager.yardsScale;
+                if (moved < 100f) continue;
+                t.initialWaypointPosition = to;
+                WireUpdates++;
+                if (_guided.Add(t)) Duel.Log("Co-op AI: " + from.databaseshipdata.shipclass + " steers its torpedo on the wire (waypoint moved " + moved.ToString("F0") + " yd)");
+            }
+        }
+
+        public static void Reset() { _guided.Clear(); WireUpdates = 0; }
+
+        /// <summary>The mission's enemy list grown by the host's setting (copies of its own entries), at most `cap` in all.</summary>
+        public static int Extra(int n, int cap) { int e = EnemyMore == 1 ? (n + 1) / 2 : EnemyMore == 2 ? n : 0; return System.Math.Max(0, System.Math.Min(e, cap - n)); }
+    }
+
+    [HarmonyPatch(typeof(CombatAI), "InitialiseCombatAI")]
+    static class Patch_Coop_InitCombatAI
+    {
+        static void Postfix(CombatAI __instance) { try { CoopSettings.AfterInitCombatAI(__instance); } catch (System.Exception ex) { Duel.Log("~Co-op AI settings failed: " + ex.Message); } }
     }
 }

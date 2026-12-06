@@ -70,7 +70,7 @@ namespace ColdWatersMP
         public static void OwnTorpedoHitNeutral(int id)
         {
             Torpedo t;
-            Duel.Log(OwnTag(id) + " hit a neutral vessel");
+            Duel.Log(OwnTag(id) + " hit " + (CoopMatch.On ? "an AI vessel" : "a neutral vessel"));
             if (_own.TryGetValue(id, out t) && t != null) t.destroyMe = true;
             _own.Remove(id);
         }

@@ -308,7 +308,7 @@ namespace ColdWatersMP
             if (sinking && !v.isSinking)
             {
                 Compartment c = v.GetComponentInChildren<Compartment>();
-                if (c != null) { c.SinkShip(v, true); Duel.Log("Neutral " + v.databaseshipdata.shipclass + " is sinking"); }
+                if (c != null) { c.SinkShip(v, true); if (Duel.IsHostile(v)) Duel.SayPublic("Enemy " + v.databaseshipdata.shipclass + " is sinking"); else Duel.Log("Neutral " + v.databaseshipdata.shipclass + " is sinking"); }
             }
         }
 
@@ -341,7 +341,7 @@ namespace ColdWatersMP
         public static void SendHit(int firerId, int torpId)
         {
             S.SendGame(G_AMB_HIT, w => { w.Write(firerId); w.Write(torpId); }, true);
-            Duel.Log("Torpedo #" + torpId + " of player " + firerId + " hit a neutral vessel");
+            Duel.Log("Torpedo #" + torpId + " of player " + firerId + " hit " + (CoopMatch.On ? "an AI vessel" : "a neutral vessel"));
         }
 
         public static bool OnMessage(byte type, BinaryReader r)

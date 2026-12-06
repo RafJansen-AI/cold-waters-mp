@@ -1261,6 +1261,7 @@ namespace ColdWatersMP
             CheckEnd();
         }
 
+        public static void SayPublic(string what) { Say(what); }
         static void Say(string what)
         {
             Log(what);
