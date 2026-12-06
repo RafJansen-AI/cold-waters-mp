@@ -23,6 +23,7 @@ namespace ColdWatersMP
             public bool Exploded; // the firer's game ended it with its explosion (end of run): ours goes the same way
             public float LastJump, LastFrame; // the copy's move and the frame time of the last frame we drove it (hit details)
             public int IconState = -1, IconChanges; // last logged map icon state (-1 unknown, 0 hidden, 1 shown), changes logged
+            public bool Friendly; // co-op: our partner's weapon
         }
 
         static int _nextId = 1;
@@ -39,6 +40,8 @@ namespace ColdWatersMP
         /// <summary>How the log names another player: "Partner" in co-op, their name in a battle, else "Opponent".</summary>
         static string Who(Opponent o) { return CoopMatch.On ? "Partner" : Duel.Opps.Count > 1 && o != null ? o.Label : "Opponent"; }
         static readonly HashSet<int> _aiCopies = new HashSet<int>(); // co-op client: copies of AI torpedoes (key)
+        static readonly HashSet<Torpedo> _friendly = new HashSet<Torpedo>(); // co-op: copies of our partner's torpedoes
+        public static bool IsFriendlyCopy(Torpedo t) { return t != null && _friendly.Contains(t); }
         static readonly HashSet<int> _aiOwn = new HashSet<int>();    // co-op host: our numbers for AI torpedoes we send
         static string OwnTag(int id) { return (_aiOwn.Contains(id) ? "AI torpedo #" : "Our torpedo #") + id; }
         static readonly HashSet<Torpedo> _puppetTorps = new HashSet<Torpedo>();
@@ -54,7 +57,7 @@ namespace ColdWatersMP
 
         public static void Reset()
         {
-            _aiCopies.Clear(); _aiOwn.Clear(); _own.Clear(); _ownIds.Clear(); _ownExploded.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
+            _aiCopies.Clear(); _friendly.Clear(); _aiOwn.Clear(); _own.Clear(); _ownIds.Clear(); _ownExploded.Clear(); _incoming.Clear(); _puppetTorps.Clear(); _onNoisemaker.Clear(); _decoyLogAt.Clear();
             _lastSentDamage = -1f; _lastSentSinking = false;
             OwnFired = 0; OppFired = 0; OwnHits = 0; OppHits = 0;
             OwnSams = 0; OppSams = 0; OwnIntercepts = 0; OppIntercepts = 0; OwnDecoyKills = 0; OppDecoyKills = 0; _decoyedCopies.Clear(); _targetLogged.Clear();
@@ -270,6 +273,24 @@ namespace ColdWatersMP
                 return;
             }
             if (counts) OppFired++; // a helicopter drop (payload with no carrier) counts, a rocket's payload not
+            if (CoopMatch.On && !_aiCopies.Contains(key))
+            {
+                // Co-op: our partner's weapon. The team shares it (data link): drawn in our own torpedo colour, always on the
+                // map (Patch_Coop_PartnerTorpedoIcons), and no "launch transient" report from our sonar for a friendly launch.
+                inc.Friendly = true;
+                _friendly.Add(t);
+                try
+                {
+                    TacticalMap tm = UIFunctions.globaluifunctions.levelloadmanager.tacticalmap;
+                    if (t.tacMapTorpedoIcon != null && t.tacMapTorpedoIcon.shipDisplayIcon != null && tm != null && tm.torpedoColors != null && tm.torpedoColors.Length > 0)
+                        t.tacMapTorpedoIcon.shipDisplayIcon.color = tm.torpedoColors[0];
+                    if (t.tacMapTorpedoIcon != null && !t.isAirborne) t.tacMapTorpedoIcon.gameObject.SetActive(true);
+                }
+                catch (System.Exception ex) { Duel.Log("~Partner torpedo icon failed: " + ex.Message); }
+                if (!payload) Duel.SayPublic("Partner fired " + wd.weaponName + " (#" + id + ")");
+                else Duel.Log("Partner's rocket dropped torpedo #" + id + " (" + wd.weaponName + ")");
+                return;
+            }
             Duel.Log((_aiCopies.Contains(key) ? "AI " + t.vesselFiredFrom.databaseshipdata.shipclass : Who(firer)) + " fired torpedo #" + id + " (" + wd.weaponName + ")");
             bool heard = false;
             if (!payload) // dropped by a rocket far from the firer: no launch transient

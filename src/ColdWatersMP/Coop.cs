@@ -899,6 +899,26 @@ namespace ColdWatersMP
         static System.Exception Finalizer(System.Exception __exception) { CoopSettings.InFire = false; return __exception; }
     }
 
+    /// <summary>The map decides an enemy torpedo's icon by our sonar each check (TacticalMap.RecordTorpedoPositions,
+    /// read: CheckSingleSonar from our sub). Our partner's torpedoes travel on the team's data link: always shown.</summary>
+    [HarmonyPatch(typeof(TacticalMap), "RecordTorpedoPositions")]
+    static class Patch_Coop_PartnerTorpedoIcons
+    {
+        static void Postfix(TacticalMap __instance)
+        {
+            if (!CoopMatch.On) return;
+            try
+            {
+                Torpedo[] all = __instance.sensormanager != null ? __instance.sensormanager.torpedoObjects : null;
+                if (all == null) return;
+                foreach (Torpedo t in all)
+                    if (t != null && !t.isAirborne && t.tacMapTorpedoIcon != null && Weapons.IsFriendlyCopy(t) && !t.tacMapTorpedoIcon.gameObject.activeSelf)
+                        t.tacMapTorpedoIcon.gameObject.SetActive(true);
+            }
+            catch (System.Exception) { }
+        }
+    }
+
     [HarmonyPatch(typeof(Torpedo), "InitialiseTorpedo")]
     static class Patch_Coop_SpreadCatch
     {

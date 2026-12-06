@@ -1063,7 +1063,15 @@ namespace ColdWatersMP
             if (Puppet == null || Puppet.databaseshipdata == null) return;
             TacticalMap tm = UIFunctions.globaluifunctions.playerfunctions.sensormanager.tacticalmap;
             if (tm == null || tm.navyColors == null || tm.navyColors.Length < 2) return;
-            Color c = SideColor(Puppet.databaseshipdata.shipPrefabName);
+            // Co-op: "enemy" means the AI (the partner is a friend), so the hostiles' side colour.
+            string prefab = Puppet.databaseshipdata.shipPrefabName;
+            if (CoopMatch.On && HostileCount > 0)
+            {
+                Vessel[] evl = GameDataManager.enemyvesselsonlevel;
+                for (int i = HostileStart; evl != null && i < HostileStart + HostileCount && i < evl.Length; i++)
+                    if (IsCombatant(evl[i])) { prefab = evl[i].databaseshipdata.shipPrefabName; break; }
+            }
+            Color c = SideColor(prefab);
             if (tm.navyColors[1] == c) return;
             tm.navyColors[1] = c;
             if (!_oppColorLogged) { _oppColorLogged = true; Log("~Opponent colour on the map: " + (c == WpRed ? "WP red" : "NATO blue")); }

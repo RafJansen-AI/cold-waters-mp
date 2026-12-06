@@ -348,3 +348,16 @@ Known gaps (next):
   team; worth watching when picking missions for co-op.
 - Dev key Ctrl+Shift+F1 (move near the nearest enemy) skipped nothing and twice picked a humpback whale; it now skips
   non-combatants.
+
+### 6 Dec, 09:50: interface: the partner's torpedoes (log coop-net-27)
+- Before: the partner's torpedo copy was an enemy weapon in our game: enemy colour, icon only while our sonar heard it,
+  and a "launch transient" sonar report for a friendly launch. Also, the enemy-weapon colour (navyColors[1]: noisemakers,
+  knuckles, wakes, towed decoys) was set to the partner's side, i.e. friendly blue for the AI's own noisemakers.
+- Now (co-op only): the partner's torpedoes are drawn in our own torpedo colour (torpedoColors[0], set once in
+  Torpedo.InitialiseTorpedo, read), always on the map (postfix on TacticalMap.RecordTorpedoPositions, which otherwise
+  hides an unheard enemy torpedo each check), and the launch gives the message "Partner fired Mark 48 Mod 4 (#1)" instead
+  of a launch transient report. The enemy-weapon colour is the hostiles' side colour (log "Opponent colour on the map:
+  WP red" on both games).
+- Tested: client fired a Mk 48 away from the host; on the host's map it showed at once in the own-torpedo colour with
+  its track and stayed for 40 s+; the message appeared. A partner torpedo homing on us still gives the game's "torpedo
+  in the water" warning (not changed; not tested).
